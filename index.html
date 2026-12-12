@@ -1,0 +1,2860 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FlottaMaster Pro – Sofőr Terminál és Főnöki Irányítópult</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'monospace'],
+                    }
+                }
+            }
+        };
+    </script>
+    <style>
+        body {
+            background-color: #f1f5f9;
+            color: #0f172a;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            overflow-x: hidden;
+        }
+        .font-mono-num {
+            font-family: 'JetBrains Mono', monospace;
+            font-variant-numeric: tabular-nums;
+        }
+        .step-pill-active {
+            background-color: #2563eb;
+            color: #ffffff;
+            border-color: #2563eb;
+        }
+        .step-pill-done {
+            background-color: #ecfdf5;
+            color: #047857;
+            border-color: #a7f3d0;
+        }
+        .step-pill-pending {
+            background-color: #f8fafc;
+            color: #64748b;
+            border-color: #e2e8f0;
+        }
+        @media print {
+            .no-print {
+                display: none !important;
+            }
+            body {
+                background: #ffffff !important;
+                color: #000000 !important;
+            }
+            .print-card {
+                box-shadow: none !important;
+                border: 1px solid #cbd5e1 !important;
+            }
+        }
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #e2e8f0;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-100 text-slate-900">
+
+    <!-- Értesítési (Toast) konténer -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none no-print"></div>
+
+    <!-- Egyedi megerősítő ablak (alert / confirm kiváltása) -->
+    <div id="confirm-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full p-6">
+            <div class="flex items-center gap-3 mb-3">
+                <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <h3 id="confirm-title" class="text-lg font-bold text-slate-900">Művelet megerősítése</h3>
+            </div>
+            <p id="confirm-message" class="text-sm text-slate-600 leading-relaxed mb-6">Biztosan végrehajtja ezt a műveletet?</p>
+            <div class="flex items-center justify-end gap-3">
+                <button type="button" id="confirm-cancel-btn" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition">Mégse</button>
+                <button type="button" id="confirm-ok-btn" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 transition">Igen, megerősítem</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Főnöki menetnapló szerkesztő ablak -->
+    <div id="edit-shift-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-lg w-full p-6 max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between pb-4 mb-4 border-b border-slate-200">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center border border-blue-200">
+                        <i data-lucide="pencil-line" class="w-4 h-4"></i>
+                    </div>
+                    <h3 class="text-base font-bold text-slate-900">Menetnapló bejegyzés szerkesztése</h3>
+                </div>
+                <button type="button" onclick="closeEditShiftModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form id="edit-shift-form" class="space-y-4">
+                <input type="hidden" id="edit-shift-id">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="edit-shift-date" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Dátum</label>
+                        <input type="date" id="edit-shift-date" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label for="edit-shift-status" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Állapot</label>
+                        <select id="edit-shift-status" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm font-semibold focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="open">Folyamatban</option>
+                            <option value="closed">Lezárva</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="edit-shift-driver" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Sofőr</label>
+                        <select id="edit-shift-driver" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
+                    </div>
+                    <div>
+                        <label for="edit-shift-vehicle" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Jármű</label>
+                        <select id="edit-shift-vehicle" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="edit-shift-start-km" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Induló km</label>
+                        <input type="number" id="edit-shift-start-km" required min="0" step="1" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm font-mono-num font-bold focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label for="edit-shift-end-km" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Záró km</label>
+                        <input type="number" id="edit-shift-end-km" min="0" step="1" placeholder="Üres = nincs zárva" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm font-mono-num font-bold focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                </div>
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                        <input type="checkbox" id="edit-shift-card-taken" class="w-4 h-4 rounded border-slate-300 text-blue-600">
+                        <span>Kártya átvéve</span>
+                    </label>
+                    <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                        <input type="checkbox" id="edit-shift-permits-taken" class="w-4 h-4 rounded border-slate-300 text-blue-600">
+                        <span>Engedélyek átvéve</span>
+                    </label>
+                    <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                        <input type="checkbox" id="edit-shift-card-returned" class="w-4 h-4 rounded border-slate-300 text-emerald-600">
+                        <span>Kártya leadva</span>
+                    </label>
+                    <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                        <input type="checkbox" id="edit-shift-permits-returned" class="w-4 h-4 rounded border-slate-300 text-emerald-600">
+                        <span>Engedélyek leadva</span>
+                    </label>
+                </div>
+                <div>
+                    <label for="edit-shift-note" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Útvonal / Megjegyzés</label>
+                    <input type="text" id="edit-shift-note" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div class="flex items-center justify-end gap-3 pt-2">
+                    <button type="button" onclick="closeEditShiftModal()" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition">Mégse</button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 transition">Mentés</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 1. KOMPAKT FELSŐ FEJLÉC (SOFŐR / FŐNÖK IKONOS VÁLTÓ + MUNKAMENET)     -->
+    <!-- ===================================================================== -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
+            <!-- Márkanév + Munkamenet állapot -->
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-xl bg-slate-900 text-amber-400 flex items-center justify-center shrink-0">
+                    <i data-lucide="truck" class="w-5 h-5"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-base sm:text-xl font-extrabold tracking-tight text-slate-900 truncate">
+                            FlottaMaster <span class="text-blue-600">Pro</span>
+                        </h1>
+                        <span id="header-session-badge" class="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                            <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+                            Zárolt
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-500 truncate">Sofőr Terminál & Főnöki Menetnapló</p>
+                </div>
+            </div>
+
+            <!-- Kis ikonokkal ellátott szerepkör-választó + Zárolás gomb -->
+            <div class="flex items-center gap-2 shrink-0">
+                <div class="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200" role="group" aria-label="Nézet kiválasztása">
+                    <button type="button" id="role-btn-driver" onclick="selectRole('driver')" class="px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center gap-1.5 bg-white text-slate-900 shadow-2xs" title="Sofőr nézet">
+                        <i data-lucide="user-round" class="w-4 h-4 text-blue-600"></i>
+                        <span>Sofőr</span>
+                    </button>
+                    <button type="button" id="role-btn-admin" onclick="selectRole('admin')" class="px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900" title="Főnöki nézet">
+                        <i data-lucide="briefcase" class="w-4 h-4 text-slate-700"></i>
+                        <span>Főnök</span>
+                    </button>
+                </div>
+
+                <button type="button" id="header-lock-btn" onclick="lockCurrentSession()" class="hidden p-2.5 sm:px-3 sm:py-2 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition flex items-center gap-1.5" title="Kilépés / Zárolás">
+                    <i data-lucide="lock" class="w-4 h-4 sm:w-3.5 sm:h-3.5"></i>
+                    <span class="hidden md:inline">Zárolás</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ===================================================================== -->
+    <!-- FŐ TARTALOM                                                           -->
+    <!-- ===================================================================== -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 pb-24 sm:pb-8 space-y-6">
+
+        <!-- ================================================================= -->
+        <!-- A) SOFŐR NÉZET – EGYMÁST KÖVETŐ LÉPÉSSOR (INDULÁS & MŰSZAK VÉGE)   -->
+        <!-- ================================================================= -->
+        <section id="driver-view" class="space-y-5">
+            <!-- Közös 5 lépéses folyamatjelző sáv -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-3.5 sm:p-4 max-w-2xl mx-auto">
+                <div class="flex items-center justify-between gap-2 mb-2.5">
+                    <span id="wizard-mode-badge" class="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                        Műszak indítása – Lépésről lépésre
+                    </span>
+                    <span id="wizard-step-counter" class="text-xs font-mono-num font-bold text-slate-600">1 / 5. lépés</span>
+                </div>
+                <div id="wizard-steps-bar" class="grid grid-cols-5 gap-1.5 text-[11px] font-bold">
+                    <button type="button" id="step-pill-1" onclick="goToWizardStep(1)" class="step-pill-active border rounded-xl py-2 px-1.5 text-center truncate transition">1. Név</button>
+                    <button type="button" id="step-pill-2" onclick="goToWizardStep(2)" class="step-pill-pending border rounded-xl py-2 px-1.5 text-center truncate transition">2. PIN</button>
+                    <button type="button" id="step-pill-3" onclick="goToWizardStep(3)" class="step-pill-pending border rounded-xl py-2 px-1.5 text-center truncate transition">3. Autó</button>
+                    <button type="button" id="step-pill-4" onclick="goToWizardStep(4)" class="step-pill-pending border rounded-xl py-2 px-1.5 text-center truncate transition">4. KM</button>
+                    <button type="button" id="step-pill-5" onclick="goToWizardStep(5)" class="step-pill-pending border rounded-xl py-2 px-1.5 text-center truncate transition">5. Átvétel</button>
+                </div>
+            </div>
+
+            <!-- LÉPÉS 1: SOFŐR NÉV KIVÁLASZTÁSA -->
+            <div id="wizard-step-1" class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 max-w-2xl mx-auto space-y-5">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 border border-blue-200 flex items-center justify-center shrink-0">
+                        <i data-lucide="user-check" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <span class="text-[11px] font-extrabold uppercase tracking-wider text-blue-600">1. lépés</span>
+                        <h2 class="text-lg font-extrabold text-slate-900">Válassza ki a nevét</h2>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="wizard-driver-select" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">Sofőr névsora</label>
+                    <select id="wizard-driver-select" onchange="onWizardDriverChange()" class="w-full px-4 py-3 rounded-xl border border-slate-300 bg-slate-50 text-sm sm:text-base font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="">-- Válasszon sofőrt --</option>
+                    </select>
+                    <div id="wizard-driver-preview" class="hidden mt-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+                        <div>
+                            <p id="wizard-driver-preview-name" class="text-sm font-extrabold text-slate-900"></p>
+                            <p id="wizard-driver-preview-meta" class="text-xs text-slate-500 mt-0.5"></p>
+                        </div>
+                        <span id="wizard-driver-shift-status" class="text-xs font-bold px-2.5 py-1 rounded-full"></span>
+                    </div>
+                </div>
+
+                <div id="wizard-step1-error" class="hidden rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700"></div>
+
+                <div class="flex justify-end pt-1">
+                    <button type="button" onclick="confirmStep1AndNext()" class="w-full sm:w-auto px-6 py-3 rounded-xl text-sm font-extrabold text-white bg-blue-600 hover:bg-blue-700 transition flex items-center justify-center gap-2">
+                        <span>Tovább a PIN kódhoz</span>
+                        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- LÉPÉS 2: 4 JEGYŰ PIN KÓD -->
+            <div id="wizard-step-2" class="hidden bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 max-w-2xl mx-auto space-y-5">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 border border-blue-200 flex items-center justify-center shrink-0">
+                            <i data-lucide="key-round" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <span class="text-[11px] font-extrabold uppercase tracking-wider text-blue-600">2. lépés</span>
+                            <h2 id="wizard-pin-title" class="text-lg font-extrabold text-slate-900">4 jegyű PIN kód megadása</h2>
+                        </div>
+                    </div>
+                    <button type="button" onclick="goToWizardStep(1)" class="text-xs font-bold text-slate-500 hover:text-slate-800 underline">Név módosítása</button>
+                </div>
+
+                <form id="wizard-pin-form" class="space-y-4">
+                    <div>
+                        <label for="wizard-pin-input" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Főnök által kiadott 4 jegyű PIN</label>
+                        <input type="password" id="wizard-pin-input" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required placeholder="••••" class="w-full px-4 py-3.5 rounded-xl border border-slate-300 bg-slate-50 text-center text-2xl font-mono-num font-extrabold tracking-[0.45em] text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                            <input type="checkbox" id="wizard-remember-device" checked class="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                            <span class="text-xs sm:text-sm font-semibold text-slate-700">Emlékezz rám ezen az eszközön</span>
+                        </label>
+                        <button type="button" onclick="fillWizardDemoPin()" class="text-xs font-bold text-blue-600 hover:text-blue-700 underline">
+                            Teszt PIN beírása
+                        </button>
+                    </div>
+
+                    <div id="wizard-step2-error" class="hidden rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700"></div>
+
+                    <div class="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                        <button type="button" onclick="goToWizardStep(1)" class="px-4 py-3 rounded-xl text-sm font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition flex items-center justify-center gap-1.5">
+                            <i data-lucide="arrow-left" class="w-4 h-4"></i>
+                            <span>Vissza</span>
+                        </button>
+                        <button type="submit" class="px-6 py-3 rounded-xl text-sm font-extrabold text-white bg-blue-600 hover:bg-blue-700 transition flex items-center justify-center gap-2">
+                            <span>PIN ellenőrzése és tovább</span>
+                            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- LÉPÉS 3: AUTÓ KIVÁLASZTÁSA (INDULÁSKOR) VAGY MEGERŐSÍTÉSE (MŰSZAK VÉGÉN) -->
+            <div id="wizard-step-3" class="hidden bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 max-w-2xl mx-auto space-y-5">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center shrink-0">
+                            <i data-lucide="car-front" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-700">3. lépés</span>
+                            <h2 id="wizard-step3-title" class="text-lg font-extrabold text-slate-900">Autó kiválasztása</h2>
+                        </div>
+                    </div>
+                    <span id="wizard-active-driver-pill" class="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200"></span>
+                </div>
+
+                <!-- Induláskor: szabad jármű választó -->
+                <div id="wizard-start-vehicle-box" class="space-y-3">
+                    <label for="wizard-vehicle-select" class="block text-xs font-bold uppercase tracking-wider text-slate-600">Elérhető / szabad járművek</label>
+                    <select id="wizard-vehicle-select" onchange="onWizardVehicleSelectChange()" class="w-full px-4 py-3 rounded-xl border border-slate-300 bg-slate-50 text-sm sm:text-base font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="">-- Válasszon autót --</option>
+                    </select>
+                </div>
+
+                <!-- Műszak végén: aktív jármű megerősítése -->
+                <div id="wizard-close-vehicle-box" class="hidden bg-amber-50/70 border border-amber-200 rounded-xl p-4 space-y-1.5">
+                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-800">Aktív műszakban lévő jármű</span>
+                    <p id="wizard-close-vehicle-plate" class="text-lg font-mono-num font-extrabold text-slate-900"></p>
+                    <p id="wizard-close-vehicle-details" class="text-xs text-slate-600"></p>
+                </div>
+
+                <!-- Kiválasztott autó rövid infója -->
+                <div id="wizard-selected-vehicle-card" class="hidden bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2 text-xs">
+                    <div class="flex items-center justify-between">
+                        <span class="text-slate-500 font-semibold">Típus / Modell:</span>
+                        <span id="w-veh-model" class="font-bold text-slate-900"></span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-slate-500 font-semibold">Járműhöz tartozó tankolókártya:</span>
+                        <span id="w-veh-card" class="font-bold text-slate-900"></span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-slate-500 font-semibold">Engedélyek / Okmányok:</span>
+                        <span id="w-veh-permits" class="font-bold text-slate-900 text-right max-w-[60%]"></span>
+                    </div>
+                </div>
+
+                <div id="wizard-step3-error" class="hidden rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700"></div>
+
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                    <button type="button" onclick="goToWizardStep(2)" class="px-4 py-3 rounded-xl text-sm font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition flex items-center justify-center gap-1.5">
+                        <i data-lucide="arrow-left" class="w-4 h-4"></i>
+                        <span>Vissza</span>
+                    </button>
+                    <button type="button" onclick="confirmStep3AndNext()" class="px-6 py-3 rounded-xl text-sm font-extrabold text-white bg-blue-600 hover:bg-blue-700 transition flex items-center justify-center gap-2">
+                        <span>Tovább a KM óra kamerás beolvasásához</span>
+                        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- LÉPÉS 4: KM ÓRA BEOLVASÁSA KAMERÁVAL (FOTÓ / OCR + KÉZI BEÍRÁS/MÓDOSÍTÁS) -->
+            <div id="wizard-step-4" class="hidden bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 max-w-2xl mx-auto space-y-5">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
+                            <i data-lucide="camera" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <span class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">4. lépés</span>
+                            <h2 id="wizard-step4-title" class="text-lg font-extrabold text-slate-900">KM óra beolvasása kamerával</h2>
+                        </div>
+                    </div>
+                    <span id="wizard-step4-plate" class="font-mono-num text-xs font-extrabold px-2.5 py-1 rounded-lg bg-slate-900 text-amber-400"></span>
+                </div>
+
+                <!-- Kamera / Fotó vezérlők -->
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" id="camera-start-btn" onclick="startOdometerCamera()" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white bg-slate-900 hover:bg-slate-800 transition flex items-center gap-2">
+                            <i data-lucide="video" class="w-4 h-4 text-amber-400"></i>
+                            <span>Kamera indítása</span>
+                        </button>
+                        <button type="button" id="camera-capture-btn" onclick="captureOdometerPhoto()" class="hidden px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 transition flex items-center gap-2">
+                            <i data-lucide="scan-line" class="w-4 h-4"></i>
+                            <span>Fotózás és leolvasás</span>
+                        </button>
+                        <button type="button" id="camera-stop-btn" onclick="stopOdometerCamera()" class="hidden px-3 py-2.5 rounded-xl text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 transition">
+                            Kamera leállítása
+                        </button>
+                        <label class="px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 cursor-pointer transition flex items-center gap-1.5">
+                            <i data-lucide="image-plus" class="w-4 h-4"></i>
+                            <span>Fotó kiválasztása</span>
+                            <input type="file" id="odometer-file-input" accept="image/*" capture="environment" onchange="handleOdometerFileUpload(event)" class="hidden">
+                        </label>
+                    </div>
+
+                    <!-- Élő videó előnézet -->
+                    <div id="camera-live-wrapper" class="hidden rounded-xl overflow-hidden bg-slate-950 border border-slate-800 relative">
+                        <video id="odometer-video" autoplay playsinline muted class="w-full max-h-64 object-cover"></video>
+                        <div class="absolute inset-x-6 top-1/2 -translate-y-1/2 h-14 border-2 border-amber-400/90 rounded-lg pointer-events-none shadow-lg"></div>
+                    </div>
+
+                    <!-- Fotó előnézet + OCR állapot -->
+                    <div id="odometer-photo-preview-box" class="hidden space-y-2">
+                        <img id="odometer-photo-img" alt="KM óra fotó" class="w-full max-h-56 object-contain rounded-xl bg-slate-900 border border-slate-200">
+                        <p id="odometer-ocr-status" class="text-xs font-semibold text-blue-700"></p>
+                    </div>
+                    <canvas id="odometer-canvas" class="hidden"></canvas>
+                </div>
+
+                <!-- KM óra számérték (OCR által beilleszthető vagy kézzel megadható/módosítható) -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+                    <div>
+                        <label id="wizard-km-input-label" for="wizard-km-value" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">Kezdő KM óra állás (km) *</label>
+                        <input type="number" id="wizard-km-value" required min="0" step="1" oninput="updateWizardKmCalc()" placeholder="pl. 486250" class="w-full px-4 py-3 rounded-xl border-2 border-blue-500 bg-white text-lg font-mono-num font-extrabold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-200">
+                        <p id="wizard-km-hint" class="text-xs text-slate-500 mt-1"></p>
+                    </div>
+
+                    <div id="wizard-km-calc-box" class="bg-slate-900 text-white rounded-xl px-4 py-3 flex items-center justify-between">
+                        <div>
+                            <span id="wizard-km-calc-label" class="block text-[10px] uppercase tracking-wider text-slate-400">Javasolt induló óra</span>
+                            <span id="wizard-km-calc-sub" class="text-xs text-slate-300">Kézzel is módosítható</span>
+                        </div>
+                        <span id="wizard-km-calc-val" class="text-lg font-extrabold font-mono-num text-amber-400">0 km</span>
+                    </div>
+                </div>
+
+                <div id="wizard-step4-error" class="hidden rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700"></div>
+
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                    <button type="button" onclick="stopOdometerCamera(); goToWizardStep(3)" class="px-4 py-3 rounded-xl text-sm font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition flex items-center justify-center gap-1.5">
+                        <i data-lucide="arrow-left" class="w-4 h-4"></i>
+                        <span>Vissza</span>
+                    </button>
+                    <button type="button" onclick="confirmStep4AndNext()" class="px-6 py-3 rounded-xl text-sm font-extrabold text-white bg-blue-600 hover:bg-blue-700 transition flex items-center justify-center gap-2">
+                        <span>Tovább a kártyák és engedélyekhez</span>
+                        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- LÉPÉS 5: TANKOLÓKÁRTYA ÉS DOKUMENTUMOK/ENGEDÉLYEK ÁTVÉVE / LEADVA + INDULÁS / ZÁRÁS -->
+            <div id="wizard-step-5" class="hidden bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 max-w-2xl mx-auto space-y-5">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 flex items-center justify-center shrink-0">
+                        <i data-lucide="clipboard-check" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <span class="text-[11px] font-extrabold uppercase tracking-wider text-blue-700">5. lépés</span>
+                        <h2 id="wizard-step5-title" class="text-lg font-extrabold text-slate-900">Tankolókártya és engedélyek átvétele</h2>
+                    </div>
+                </div>
+
+                <!-- Összefoglaló kártya -->
+                <div id="wizard-step5-summary" class="bg-slate-50 border border-slate-200 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs"></div>
+
+                <!-- Kötelező átvételi / leadási pipák -->
+                <div class="space-y-3">
+                    <label class="flex items-start gap-3.5 p-4 rounded-xl border border-slate-200 bg-white hover:border-blue-300 cursor-pointer transition">
+                        <input type="checkbox" id="wizard-card-confirm-check" class="mt-0.5 w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                        <div>
+                            <span id="wizard-card-check-label" class="block text-sm font-extrabold text-slate-900">Tankolókártya átvéve</span>
+                            <span id="wizard-card-check-desc" class="text-xs text-slate-600 mt-0.5 block"></span>
+                        </div>
+                    </label>
+
+                    <label class="flex items-start gap-3.5 p-4 rounded-xl border border-slate-200 bg-white hover:border-blue-300 cursor-pointer transition">
+                        <input type="checkbox" id="wizard-permits-confirm-check" class="mt-0.5 w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                        <div>
+                            <span id="wizard-permits-check-label" class="block text-sm font-extrabold text-slate-900">Dokumentumok és engedélyek átvéve</span>
+                            <span id="wizard-permits-check-desc" class="text-xs text-slate-600 mt-0.5 block"></span>
+                        </div>
+                    </label>
+                </div>
+
+                <div>
+                    <label for="wizard-note-input" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Útvonal / Megjegyzés (opcionális)</label>
+                    <input type="text" id="wizard-note-input" placeholder="pl. Budapest - Győr - Bécs" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+
+                <div id="wizard-step5-error" class="hidden rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700"></div>
+
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                    <button type="button" onclick="goToWizardStep(4)" class="px-4 py-3 rounded-xl text-sm font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition flex items-center justify-center gap-1.5">
+                        <i data-lucide="arrow-left" class="w-4 h-4"></i>
+                        <span>Vissza</span>
+                    </button>
+                    <button type="button" id="wizard-final-submit-btn" onclick="submitWizardAction()" class="px-6 py-3.5 rounded-xl text-sm font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 transition flex items-center justify-center gap-2">
+                        <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                        <span id="wizard-final-submit-label">Műszak indítása</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Saját korábbi bejegyzések (csak az adott sofőr saját bejegyzései, PIN után) -->
+            <div id="driver-my-history-card" class="hidden bg-white rounded-2xl border border-slate-200 shadow-xs p-5 max-w-2xl mx-auto space-y-3">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Saját legutóbbi bejegyzéseim</h3>
+                <div id="driver-my-history-list" class="divide-y divide-slate-100 text-sm"></div>
+            </div>
+        </section>
+
+        <!-- ================================================================= -->
+        <!-- B) FŐNÖKI NÉZET (PIN-VÉDELEM + KPI + NAPLÓ + ÖSSZESÍTŐ + TÖRZADAT) -->
+        <!-- ================================================================= -->
+        <section id="admin-view" class="hidden space-y-6">
+            <!-- Főnöki PIN-belépő kártya -->
+            <div id="admin-login-card" class="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 max-w-md mx-auto">
+                <div class="flex items-center gap-3 mb-4">
+                    <div class="w-11 h-11 rounded-xl bg-slate-900 text-amber-400 flex items-center justify-center shrink-0">
+                        <i data-lucide="shield-lock" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-lg font-extrabold text-slate-900">Főnöki / Diszpécser belépés</h2>
+                        <p class="text-xs text-slate-500">Alapértelmezett főnöki PIN: <span class="font-mono-num font-bold text-slate-700">1234</span></p>
+                    </div>
+                </div>
+
+                <form id="admin-login-form" class="space-y-4">
+                    <div>
+                        <label for="admin-pin-input" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Főnöki PIN-kód</label>
+                        <input type="password" id="admin-pin-input" inputmode="numeric" maxlength="8" required placeholder="••••" class="w-full px-4 py-3 rounded-xl border border-slate-300 bg-slate-50 text-center text-xl font-mono-num font-extrabold tracking-[0.35em] text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+
+                    <div class="flex items-center justify-between gap-2">
+                        <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                            <input type="checkbox" id="admin-remember-device" checked class="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                            <span class="text-xs font-semibold text-slate-700">Emlékezz rám ezen az eszközön</span>
+                        </label>
+                        <button type="button" onclick="quickAdminPinFill()" class="text-xs font-bold text-blue-600 hover:text-blue-700 underline">
+                            Gyorskitöltés
+                        </button>
+                    </div>
+
+                    <div id="admin-login-error" class="hidden rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700"></div>
+
+                    <button type="submit" class="w-full py-3 px-4 rounded-xl text-sm font-extrabold text-white bg-slate-900 hover:bg-slate-800 transition flex items-center justify-center gap-2">
+                        <i data-lucide="unlock" class="w-4 h-4"></i>
+                        <span>Belépés a Főnöki Nézetbe</span>
+                    </button>
+                </form>
+            </div>
+
+            <!-- Feloldott Főnöki Irányítópult -->
+            <div id="admin-dashboard" class="hidden space-y-6">
+                <!-- Élő KPI kártyák -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 no-print">
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Aktív sofőrök</span>
+                            <i data-lucide="users" class="w-4 h-4 text-blue-600"></i>
+                        </div>
+                        <p id="kpi-drivers" class="text-2xl font-extrabold font-mono-num text-slate-900 mt-2">0 fő</p>
+                        <p class="text-xs text-slate-500 mt-1">PIN-kóddal nyilvántartva</p>
+                    </div>
+
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Kiadott járművek</span>
+                            <i data-lucide="truck" class="w-4 h-4 text-amber-600"></i>
+                        </div>
+                        <p id="kpi-vehicles" class="text-2xl font-extrabold font-mono-num text-slate-900 mt-2">0 / 0 db</p>
+                        <p id="kpi-open-shifts" class="text-xs text-amber-700 font-semibold mt-1">0 folyamatban</p>
+                    </div>
+
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Összesített km</span>
+                            <i data-lucide="gauge" class="w-4 h-4 text-emerald-600"></i>
+                        </div>
+                        <p id="kpi-km" class="text-2xl font-extrabold font-mono-num text-blue-700 mt-2">0 km</p>
+                        <p id="kpi-km-sub" class="text-xs text-slate-500 mt-1">Szűrt időszak</p>
+                    </div>
+
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Lejáró okmány / GKI</span>
+                            <i data-lucide="shield-alert" class="w-4 h-4 text-rose-600"></i>
+                        </div>
+                        <p id="kpi-alerts" class="text-2xl font-extrabold font-mono-num text-slate-900 mt-2">0 db</p>
+                        <p class="text-xs text-slate-500 mt-1">30 napon belül vagy lejárt</p>
+                    </div>
+                </div>
+
+                <!-- Főnöki al-fülek + CSV export / nyomtatás -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3 no-print">
+                    <div class="flex flex-wrap gap-1.5">
+                        <button type="button" id="admin-tab-logbook" onclick="switchAdminTab('logbook')" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 text-white transition flex items-center gap-2">
+                            <i data-lucide="table-2" class="w-4 h-4"></i>
+                            <span>Menetnapló</span>
+                        </button>
+                        <button type="button" id="admin-tab-summary" onclick="switchAdminTab('summary')" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:bg-slate-100 transition flex items-center gap-2">
+                            <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+                            <span>Sofőr & Jármű Összesítő</span>
+                        </button>
+                        <button type="button" id="admin-tab-master" onclick="switchAdminTab('master')" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:bg-slate-100 transition flex items-center gap-2">
+                            <i data-lucide="database" class="w-4 h-4"></i>
+                            <span>Törzsadatok & PIN-kódok</span>
+                        </button>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="exportCSV()" class="px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition flex items-center gap-1.5">
+                            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                            <span>CSV Export (Excel)</span>
+                        </button>
+                        <button type="button" onclick="window.print()" class="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition flex items-center gap-1.5">
+                            <i data-lucide="printer" class="w-4 h-4"></i>
+                            <span>Nyomtatás</span>
+                        </button>
+                        <button type="button" onclick="confirmResetDemo()" class="px-3.5 py-2 rounded-xl text-xs font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition flex items-center gap-1.5">
+                            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                            <span>Mintaadatok</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 1. AL-FÜL: RÉSZLETES MENETNAPLÓ TÁBLÁZAT -->
+                <div id="admin-panel-logbook" class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden print-card">
+                    <div class="p-5 border-b border-slate-200 flex flex-col xl:flex-row xl:items-center justify-between gap-4 no-print">
+                        <div>
+                            <h3 class="text-base font-extrabold text-slate-900">Napi Menetnapló – Átvétel, Leadás és Km-állások</h3>
+                            <p id="admin-filter-summary" class="text-xs text-slate-500 mt-0.5">Szűrt bejegyzések</p>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            <select id="filter-period-mode" onchange="onFilterPeriodChange()" class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold text-slate-700">
+                                <option value="day">Adott nap</option>
+                                <option value="month">Adott hónap</option>
+                                <option value="all">Összes</option>
+                            </select>
+                            <input type="date" id="filter-day" onchange="renderAdminAll()" class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-semibold">
+                            <input type="month" id="filter-month" onchange="renderAdminAll()" class="hidden px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-semibold">
+                            <select id="filter-driver" onchange="renderAdminAll()" class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-semibold">
+                                <option value="">Minden sofőr</option>
+                            </select>
+                            <select id="filter-vehicle" onchange="renderAdminAll()" class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-semibold">
+                                <option value="">Minden jármű</option>
+                            </select>
+                            <select id="filter-status" onchange="renderAdminAll()" class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-semibold">
+                                <option value="">Minden állapot</option>
+                                <option value="open">Folyamatban</option>
+                                <option value="closed">Lezárva</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                    <th class="py-3 px-4">Dátum / Állapot</th>
+                                    <th class="py-3 px-4">Sofőr</th>
+                                    <th class="py-3 px-4">Jármű</th>
+                                    <th class="py-3 px-4">Tankolókártya & Engedélyek</th>
+                                    <th class="py-3 px-4">Átvétel / Leadás</th>
+                                    <th class="py-3 px-4 text-right">Induló km</th>
+                                    <th class="py-3 px-4 text-right">Záró km</th>
+                                    <th class="py-3 px-4 text-right">Napi km</th>
+                                    <th class="py-3 px-4 text-right no-print">Műveletek</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-logbook-body" class="divide-y divide-slate-200 text-sm"></tbody>
+                            <tfoot id="admin-logbook-foot" class="bg-slate-900 text-white font-bold"></tfoot>
+                        </table>
+                    </div>
+
+                    <div id="admin-logbook-empty" class="hidden py-10 px-4 text-center">
+                        <p class="text-sm font-bold text-slate-700">Nincs találat a kiválasztott szűrőkkel.</p>
+                        <p class="text-xs text-slate-500 mt-1">Váltson másik napra vagy hónapra, illetve válassza az „Összes” szűrőt.</p>
+                    </div>
+                </div>
+
+                <!-- 2. AL-FÜL: SOFŐR & JÁRMŰ ÖSSZESÍTŐ -->
+                <div id="admin-panel-summary" class="hidden space-y-6">
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                            <div class="p-4 border-b border-slate-200 bg-slate-50">
+                                <h3 class="text-sm font-extrabold uppercase tracking-wider text-slate-800">Sofőrönkénti összesítő (szűrt időszak)</h3>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse text-sm">
+                                    <thead>
+                                        <tr class="border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
+                                            <th class="py-3 px-4">Sofőr</th>
+                                            <th class="py-3 px-4 text-right">Napok</th>
+                                            <th class="py-3 px-4 text-right">Aktív</th>
+                                            <th class="py-3 px-4 text-right">Összes km</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="summary-drivers-body" class="divide-y divide-slate-100"></tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                            <div class="p-4 border-b border-slate-200 bg-slate-50">
+                                <h3 class="text-sm font-extrabold uppercase tracking-wider text-slate-800">Járművenkénti összesítő (szűrt időszak)</h3>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse text-sm">
+                                    <thead>
+                                        <tr class="border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
+                                            <th class="py-3 px-4">Rendszám & Típus</th>
+                                            <th class="py-3 px-4 text-right">Fuvar</th>
+                                            <th class="py-3 px-4 text-right">Óraállás</th>
+                                            <th class="py-3 px-4 text-right">Szűrt km</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="summary-vehicles-body" class="divide-y divide-slate-100"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. AL-FÜL: TÖRZADATOK & PIN-KÓDOK -->
+                <div id="admin-panel-master" class="hidden space-y-6">
+                    <!-- Főnöki PIN módosító kártya -->
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+                        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                            <div>
+                                <h3 class="text-base font-extrabold text-slate-900">Főnöki PIN-kód beállítása</h3>
+                                <p class="text-xs text-slate-500 mt-0.5">Jelenlegi főnöki PIN: <span id="current-admin-pin-display" class="font-mono-num font-bold text-slate-800">1234</span></p>
+                            </div>
+                            <form id="admin-pin-change-form" class="flex flex-wrap items-center gap-2">
+                                <input type="text" id="new-admin-pin-input" inputmode="numeric" pattern="[0-9]{4,8}" minlength="4" maxlength="8" required placeholder="Új PIN (4-8 szám)" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm font-mono-num font-bold w-44 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 transition">
+                                    Főnöki PIN mentése
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Sofőrök törzsadat + PIN-kód kezelő -->
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 h-fit">
+                            <h3 id="master-driver-form-title" class="text-base font-extrabold text-slate-900 mb-4">Új sofőr és PIN-kód kiadása</h3>
+                            <form id="master-driver-form" class="space-y-3.5">
+                                <input type="hidden" id="master-driver-id">
+                                <div>
+                                    <label for="master-driver-name" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Sofőr neve *</label>
+                                    <input type="text" id="master-driver-name" required placeholder="pl. Kiss Tamás" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                </div>
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label for="master-driver-phone" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Telefon *</label>
+                                        <input type="text" id="master-driver-phone" required placeholder="+36 30 000 0000" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    </div>
+                                    <div>
+                                        <label for="master-driver-pin" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">4 jegyű PIN *</label>
+                                        <div class="flex gap-1.5">
+                                            <input type="text" id="master-driver-pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required placeholder="1111" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm font-mono-num font-extrabold focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                            <button type="button" onclick="generateRandomPinToInput('master-driver-pin')" title="Véletlen 4 jegyű PIN" class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+                                                <i data-lucide="shuffle" class="w-4 h-4"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label for="master-driver-license" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Jogosítvány</label>
+                                        <input type="text" id="master-driver-license" placeholder="B, C, CE" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    </div>
+                                    <div>
+                                        <label for="master-driver-gki" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">GKI lejárat</label>
+                                        <input type="date" id="master-driver-gki" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    </div>
+                                </div>
+                                <div class="flex gap-2 pt-1">
+                                    <button type="button" id="master-driver-cancel-btn" onclick="resetMasterDriverForm()" class="hidden px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">Mégse</button>
+                                    <button type="submit" class="flex-1 py-2.5 px-4 rounded-xl text-xs font-extrabold text-white bg-blue-600 hover:bg-blue-700 transition">Sofőr mentése</button>
+                                </div>
+                            </form>
+                        </div>
+
+                        <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-3">
+                            <div class="flex items-center justify-between">
+                                <h3 class="text-base font-extrabold text-slate-900">Sofőrök és kiadott PIN-kódok</h3>
+                                <span id="master-drivers-count" class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">0 fő</span>
+                            </div>
+                            <div id="master-drivers-list" class="grid grid-cols-1 md:grid-cols-2 gap-3.5"></div>
+                        </div>
+                    </div>
+
+                    <!-- Járművek, tankolókártyák és engedélyek törzsadat -->
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 h-fit">
+                            <h3 id="master-vehicle-form-title" class="text-base font-extrabold text-slate-900 mb-4">Új jármű, kártya és engedély</h3>
+                            <form id="master-vehicle-form" class="space-y-3.5">
+                                <input type="hidden" id="master-vehicle-id">
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label for="master-vehicle-plate" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Rendszám *</label>
+                                        <input type="text" id="master-vehicle-plate" required placeholder="AAA-123" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm font-mono-num font-bold uppercase focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    </div>
+                                    <div>
+                                        <label for="master-vehicle-type" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Típus *</label>
+                                        <select id="master-vehicle-type" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm font-semibold focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                            <option value="Nyerges vontató">Nyerges vontató</option>
+                                            <option value="Furgon (3.5t)">Furgon (3.5t)</option>
+                                            <option value="Tehergépkocsi (12t)">Tehergépkocsi (12t)</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label for="master-vehicle-model" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Gyártmány/Modell *</label>
+                                        <input type="text" id="master-vehicle-model" required placeholder="Scania R450" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    </div>
+                                    <div>
+                                        <label for="master-vehicle-odometer" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Km-óra állás *</label>
+                                        <input type="number" id="master-vehicle-odometer" required min="0" step="1" placeholder="250000" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm font-mono-num font-bold focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    </div>
+                                </div>
+                                <div>
+                                    <label for="master-vehicle-card" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Tankolókártya</label>
+                                    <input type="text" id="master-vehicle-card" placeholder="MOL Gold - 7081 0000 1111" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                </div>
+                                <div>
+                                    <label for="master-vehicle-permits" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Engedélyek</label>
+                                    <input type="text" id="master-vehicle-permits" placeholder="EU közösségi engedély, HU-GO OBU" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                </div>
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label for="master-vehicle-mot" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Műszaki lejárat</label>
+                                        <input type="date" id="master-vehicle-mot" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    </div>
+                                    <div>
+                                        <label for="master-vehicle-permit-exp" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Engedély lejárat</label>
+                                        <input type="date" id="master-vehicle-permit-exp" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    </div>
+                                </div>
+                                <div class="flex gap-2 pt-1">
+                                    <button type="button" id="master-vehicle-cancel-btn" onclick="resetMasterVehicleForm()" class="hidden px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">Mégse</button>
+                                    <button type="submit" class="flex-1 py-2.5 px-4 rounded-xl text-xs font-extrabold text-white bg-slate-900 hover:bg-slate-800 transition">Jármű mentése</button>
+                                </div>
+                            </form>
+                        </div>
+
+                        <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-3">
+                            <div class="flex items-center justify-between">
+                                <h3 class="text-base font-extrabold text-slate-900">Járműpark, tankolókártyák és engedélyek</h3>
+                                <span id="master-vehicles-count" class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">0 jármű</span>
+                            </div>
+                            <div id="master-vehicles-list" class="grid grid-cols-1 md:grid-cols-2 gap-3.5"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- MOBIL ALSÓ NAVIGÁCIÓS SÁV (BOTTOM NAVIGATION BAR) -->
+    <nav id="mobile-bottom-nav" class="sm:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-30 no-print">
+        <div id="mobile-nav-driver" class="grid grid-cols-2 gap-1 p-1.5">
+            <button type="button" onclick="selectRole('driver')" class="py-2 px-3 rounded-xl text-xs font-extrabold bg-blue-50 text-blue-700 flex items-center justify-center gap-1.5">
+                <i data-lucide="user-round" class="w-4 h-4"></i>
+                <span>Sofőr lépések</span>
+            </button>
+            <button type="button" onclick="selectRole('admin')" class="py-2 px-3 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 flex items-center justify-center gap-1.5">
+                <i data-lucide="briefcase" class="w-4 h-4"></i>
+                <span>Főnöki nézet</span>
+            </button>
+        </div>
+        <div id="mobile-nav-admin" class="hidden grid-cols-4 gap-1 p-1.5">
+            <button type="button" onclick="switchAdminTab('logbook')" class="py-2 px-1 rounded-xl text-[11px] font-bold text-slate-700 hover:bg-slate-100 flex flex-col items-center justify-center gap-0.5">
+                <i data-lucide="table-2" class="w-4 h-4"></i>
+                <span>Napló</span>
+            </button>
+            <button type="button" onclick="switchAdminTab('summary')" class="py-2 px-1 rounded-xl text-[11px] font-bold text-slate-700 hover:bg-slate-100 flex flex-col items-center justify-center gap-0.5">
+                <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+                <span>Összesítő</span>
+            </button>
+            <button type="button" onclick="switchAdminTab('master')" class="py-2 px-1 rounded-xl text-[11px] font-bold text-slate-700 hover:bg-slate-100 flex flex-col items-center justify-center gap-0.5">
+                <i data-lucide="key-round" class="w-4 h-4"></i>
+                <span>Törzs / PIN</span>
+            </button>
+            <button type="button" onclick="selectRole('driver')" class="py-2 px-1 rounded-xl text-[11px] font-bold text-blue-700 bg-blue-50 flex flex-col items-center justify-center gap-0.5">
+                <i data-lucide="user-round" class="w-4 h-4"></i>
+                <span>Sofőr</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Lábléc -->
+    <footer class="bg-white border-t border-slate-200 py-4 mt-8 no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+            <span>FlottaMaster Pro – Helyi böngészős adattárolás</span>
+            <span>Alapértelmezett főnöki PIN: <strong class="font-mono-num text-slate-700">1234</strong></span>
+        </div>
+    </footer>
+
+    <script>
+        // =====================================================================
+        // BIZTONSÁGOS STORAGE ÉS ÁLLAPOTKEZELÉS (TRY/CATCH VÉDELEMMEL)
+        // =====================================================================
+        const STORAGE_KEYS = {
+            DRIVERS: 'fm_pro_drivers_v3',
+            VEHICLES: 'fm_pro_vehicles_v3',
+            SHIFTS: 'fm_pro_shifts_v3',
+            ADMIN_PIN: 'fm_pro_admin_pin_v3',
+            SESSION: 'fm_pro_session_v3'
+        };
+
+        let state = {
+            drivers: [],
+            vehicles: [],
+            shifts: [],
+            adminPin: '1234',
+            session: {
+                role: 'driver',          // 'driver' | 'admin'
+                driverId: null,
+                driverAuthenticated: false,
+                adminAuthenticated: false,
+                rememberDriver: true,
+                rememberAdmin: true
+            },
+            wizard: {
+                step: 1,               // 1..5
+                mode: 'start',         // 'start' | 'close'
+                selectedDriverId: '',
+                selectedVehicleId: '',
+                openShiftId: null,
+                kmValue: null,
+                cardConfirmed: false,
+                permitsConfirmed: false,
+                note: ''
+            }
+        };
+
+        let cameraStream = null;
+
+        function safeStorageGet(key) {
+            try {
+                return window.localStorage.getItem(key);
+            } catch (err) {
+                console.warn('localStorage olvasási hiba:', err);
+                return null;
+            }
+        }
+
+        function safeStorageSet(key, value) {
+            try {
+                window.localStorage.setItem(key, value);
+                return true;
+            } catch (err) {
+                console.warn('localStorage írási hiba:', err);
+                return false;
+            }
+        }
+
+        // =====================================================================
+        // DÁTUM ÉS FORMÁZÁSI SEGÉDFÜGGVÉNYEK
+        // =====================================================================
+        function getTodayStr() {
+            const now = new Date();
+            const tzOffsetMs = now.getTimezoneOffset() * 60000;
+            return new Date(now.getTime() - tzOffsetMs).toISOString().split('T')[0];
+        }
+
+        function getOffsetDateStr(days) {
+            const d = new Date();
+            d.setDate(d.getDate() + days);
+            const tzOffsetMs = d.getTimezoneOffset() * 60000;
+            return new Date(d.getTime() - tzOffsetMs).toISOString().split('T')[0];
+        }
+
+        function formatKm(val) {
+            if (val === null || val === undefined || val === '' || Number.isNaN(Number(val))) return '-';
+            return `${Number(val).toLocaleString('hu-HU')} km`;
+        }
+
+        function generateId(prefix) {
+            return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        }
+
+        function generateRandom4DigitPin() {
+            return String(Math.floor(1000 + Math.random() * 9000));
+        }
+
+        function checkExpiry(dateStr) {
+            if (!dateStr) return { level: 'none', text: 'Nincs megadva' };
+            const today = new Date(getTodayStr());
+            const exp = new Date(dateStr);
+            const diffDays = Math.ceil((exp - today) / (1000 * 60 * 60 * 24));
+            if (diffDays < 0) return { level: 'expired', text: `Lejárt (${Math.abs(diffDays)} napja)` };
+            if (diffDays <= 30) return { level: 'soon', text: `${diffDays} nap múlva lejár` };
+            return { level: 'ok', text: dateStr };
+        }
+
+        // =====================================================================
+        // TOAST ÉS MEGERŐSÍTŐ ABLAK (ALERT / CONFIRM NÉLKÜL)
+        // =====================================================================
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const toast = document.createElement('div');
+            const palette = {
+                success: 'bg-slate-900 text-white border-emerald-500',
+                error: 'bg-rose-600 text-white border-rose-800',
+                info: 'bg-blue-600 text-white border-blue-800'
+            };
+            toast.className = `${palette[type] || palette.success} border-l-4 px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-semibold flex items-center gap-2.5 pointer-events-auto transition-all duration-200`;
+            toast.innerHTML = `<i data-lucide="${type === 'error' ? 'alert-circle' : type === 'info' ? 'info' : 'check-circle-2'}" class="w-4 h-4 shrink-0"></i><span>${message}</span>`;
+            container.appendChild(toast);
+            if (window.lucide && typeof window.lucide.createIcons === 'function') {
+                window.lucide.createIcons();
+            }
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0');
+                setTimeout(() => toast.remove(), 220);
+            }, 3000);
+        }
+
+        let pendingConfirmAction = null;
+        function openConfirm(title, message, onYes) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            pendingConfirmAction = onYes;
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            if (window.lucide && typeof window.lucide.createIcons === 'function') {
+                window.lucide.createIcons();
+            }
+        }
+
+        function closeConfirm() {
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            pendingConfirmAction = null;
+        }
+
+        document.getElementById('confirm-cancel-btn').addEventListener('click', closeConfirm);
+        document.getElementById('confirm-ok-btn').addEventListener('click', () => {
+            const fn = pendingConfirmAction;
+            closeConfirm();
+            if (typeof fn === 'function') fn();
+        });
+
+        // =====================================================================
+        // VALÓSÁGHŰ MAGYAR FUVAROZÓI MINTAADATOK
+        // =====================================================================
+        function createDemoData() {
+            const today = getTodayStr();
+            const yesterday = getOffsetDateStr(-1);
+            const twoDaysAgo = getOffsetDateStr(-2);
+
+            const drivers = [
+                {
+                    id: 'drv_kovacs',
+                    name: 'Kovács János',
+                    phone: '+36 30 412 7890',
+                    pin: '1111',
+                    license: 'B, C, CE',
+                    gkiExpiry: getOffsetDateStr(240)
+                },
+                {
+                    id: 'drv_nagy',
+                    name: 'Nagy Gábor',
+                    phone: '+36 20 554 1122',
+                    pin: '2222',
+                    license: 'B, C, CE',
+                    gkiExpiry: getOffsetDateStr(18)
+                },
+                {
+                    id: 'drv_toth',
+                    name: 'Tóth László',
+                    phone: '+36 70 890 3344',
+                    pin: '3333',
+                    license: 'B, C1',
+                    gkiExpiry: getOffsetDateStr(150)
+                },
+                {
+                    id: 'drv_szabo',
+                    name: 'Szabó Péter',
+                    phone: '+36 30 998 5566',
+                    pin: '4444',
+                    license: 'B',
+                    gkiExpiry: getOffsetDateStr(310)
+                }
+            ];
+
+            const vehicles = [
+                {
+                    id: 'veh_scania',
+                    plate: 'AA-TR-450',
+                    type: 'Nyerges vontató',
+                    model: 'Scania R450 Highline',
+                    odometer: 486890,
+                    fuelCard: 'MOL Gold Europe • 7081 9920 4412',
+                    permits: 'EU Közösségi eng. #HU-99214, CEMT, HU-GO OBU',
+                    motExpiry: getOffsetDateStr(270),
+                    permitExpiry: getOffsetDateStr(190)
+                },
+                {
+                    id: 'veh_volvo',
+                    plate: 'AA-FH-500',
+                    type: 'Nyerges vontató',
+                    model: 'Volvo FH 500 Globetrotter',
+                    odometer: 313420,
+                    fuelCard: 'Shell Card Int. • 7002 8831 1109',
+                    permits: 'EU Közösségi eng. #HU-99215, GO-Box (AT)',
+                    motExpiry: getOffsetDateStr(12),
+                    permitExpiry: getOffsetDateStr(220)
+                },
+                {
+                    id: 'veh_sprinter',
+                    plate: 'SVU-814',
+                    type: 'Furgon (3.5t)',
+                    model: 'Mercedes-Benz Sprinter 317 CDI',
+                    odometer: 194980,
+                    fuelCard: 'OMV EuroTruck • 7104 5521 0098',
+                    permits: 'Belföldi árufuvarozói eng., HU-GO D2',
+                    motExpiry: getOffsetDateStr(160),
+                    permitExpiry: getOffsetDateStr(140)
+                },
+                {
+                    id: 'veh_master',
+                    plate: 'TGB-309',
+                    type: 'Furgon (3.5t)',
+                    model: 'Renault Master Hűtős',
+                    odometer: 142450,
+                    fuelCard: 'MOL Green • 7081 3340 7721',
+                    permits: 'ATP Hűtős igazolás, Élelmiszer-szállítási eng.',
+                    motExpiry: getOffsetDateStr(290),
+                    permitExpiry: getOffsetDateStr(290)
+                }
+            ];
+
+            const shifts = [
+                {
+                    id: 'shf_101',
+                    date: twoDaysAgo,
+                    driverId: 'drv_kovacs',
+                    vehicleId: 'veh_scania',
+                    fuelCard: 'MOL Gold Europe • 7081 9920 4412',
+                    permits: 'EU Közösségi eng. #HU-99214, CEMT, HU-GO OBU',
+                    cardTaken: true,
+                    permitsTaken: true,
+                    cardReturned: true,
+                    permitsReturned: true,
+                    startKm: 485620,
+                    endKm: 486250,
+                    distance: 630,
+                    status: 'closed',
+                    note: 'Budapest - Győr - Bécs'
+                },
+                {
+                    id: 'shf_102',
+                    date: yesterday,
+                    driverId: 'drv_kovacs',
+                    vehicleId: 'veh_scania',
+                    fuelCard: 'MOL Gold Europe • 7081 9920 4412',
+                    permits: 'EU Közösségi eng. #HU-99214, CEMT, HU-GO OBU',
+                    cardTaken: true,
+                    permitsTaken: true,
+                    cardReturned: true,
+                    permitsReturned: true,
+                    startKm: 486250,
+                    endKm: 486890,
+                    distance: 640,
+                    status: 'closed',
+                    note: 'Bécs - Pozsony - Budapest'
+                },
+                {
+                    id: 'shf_103',
+                    date: yesterday,
+                    driverId: 'drv_toth',
+                    vehicleId: 'veh_sprinter',
+                    fuelCard: 'OMV EuroTruck • 7104 5521 0098',
+                    permits: 'Belföldi árufuvarozói eng., HU-GO D2',
+                    cardTaken: true,
+                    permitsTaken: true,
+                    cardReturned: true,
+                    permitsReturned: true,
+                    startKm: 194520,
+                    endKm: 194980,
+                    distance: 460,
+                    status: 'closed',
+                    note: 'Debrecen - Nyíregyháza - Miskolc'
+                },
+                {
+                    id: 'shf_104',
+                    date: today,
+                    driverId: 'drv_nagy',
+                    vehicleId: 'veh_volvo',
+                    fuelCard: 'Shell Card Int. • 7002 8831 1109',
+                    permits: 'EU Közösségi eng. #HU-99215, GO-Box (AT)',
+                    cardTaken: true,
+                    permitsTaken: true,
+                    cardReturned: false,
+                    permitsReturned: false,
+                    startKm: 313420,
+                    endKm: null,
+                    distance: 0,
+                    status: 'open',
+                    note: 'Hegyeshalom - Graz körjárat (folyamatban)'
+                },
+                {
+                    id: 'shf_105',
+                    date: today,
+                    driverId: 'drv_szabo',
+                    vehicleId: 'veh_master',
+                    fuelCard: 'MOL Green • 7081 3340 7721',
+                    permits: 'ATP Hűtős igazolás, Élelmiszer-szállítási eng.',
+                    cardTaken: true,
+                    permitsTaken: true,
+                    cardReturned: true,
+                    permitsReturned: true,
+                    startKm: 142100,
+                    endKm: 142450,
+                    distance: 350,
+                    status: 'closed',
+                    note: 'Székesfehérvár - Veszprém - Balatonfüred'
+                }
+            ];
+
+            return { drivers, vehicles, shifts };
+        }
+
+        function loadAllData() {
+            const demo = createDemoData();
+
+            try {
+                const rawDrivers = safeStorageGet(STORAGE_KEYS.DRIVERS);
+                state.drivers = rawDrivers ? JSON.parse(rawDrivers) : demo.drivers;
+                if (!Array.isArray(state.drivers) || state.drivers.length === 0) state.drivers = demo.drivers;
+            } catch (_) {
+                state.drivers = demo.drivers;
+            }
+
+            try {
+                const rawVehicles = safeStorageGet(STORAGE_KEYS.VEHICLES);
+                state.vehicles = rawVehicles ? JSON.parse(rawVehicles) : demo.vehicles;
+                if (!Array.isArray(state.vehicles) || state.vehicles.length === 0) state.vehicles = demo.vehicles;
+            } catch (_) {
+                state.vehicles = demo.vehicles;
+            }
+
+            try {
+                const rawShifts = safeStorageGet(STORAGE_KEYS.SHIFTS);
+                state.shifts = rawShifts ? JSON.parse(rawShifts) : demo.shifts;
+                if (!Array.isArray(state.shifts)) state.shifts = demo.shifts;
+            } catch (_) {
+                state.shifts = demo.shifts;
+            }
+
+            const savedAdminPin = safeStorageGet(STORAGE_KEYS.ADMIN_PIN);
+            state.adminPin = (savedAdminPin && savedAdminPin.trim().length >= 4) ? savedAdminPin.trim() : '1234';
+
+            try {
+                const rawSession = safeStorageGet(STORAGE_KEYS.SESSION);
+                if (rawSession) {
+                    const parsed = JSON.parse(rawSession);
+                    state.session.role = parsed.role === 'admin' ? 'admin' : 'driver';
+                    state.session.rememberDriver = parsed.rememberDriver !== false;
+                    state.session.rememberAdmin = parsed.rememberAdmin !== false;
+
+                    if (state.session.rememberDriver && parsed.driverAuthenticated && parsed.driverId) {
+                        const exists = state.drivers.some(d => d.id === parsed.driverId);
+                        if (exists) {
+                            state.session.driverId = parsed.driverId;
+                            state.session.driverAuthenticated = true;
+                            state.wizard.selectedDriverId = parsed.driverId;
+                        }
+                    }
+
+                    if (state.session.rememberAdmin && parsed.adminAuthenticated) {
+                        state.session.adminAuthenticated = true;
+                    }
+                }
+            } catch (_) {
+                // alapértelmezett munkamenet marad
+            }
+
+            persistData();
+        }
+
+        function persistData() {
+            safeStorageSet(STORAGE_KEYS.DRIVERS, JSON.stringify(state.drivers));
+            safeStorageSet(STORAGE_KEYS.VEHICLES, JSON.stringify(state.vehicles));
+            safeStorageSet(STORAGE_KEYS.SHIFTS, JSON.stringify(state.shifts));
+            safeStorageSet(STORAGE_KEYS.ADMIN_PIN, state.adminPin);
+            persistSessionOnly();
+        }
+
+        function persistSessionOnly() {
+            const toSave = {
+                role: state.session.role,
+                rememberDriver: state.session.rememberDriver,
+                rememberAdmin: state.session.rememberAdmin,
+                driverId: state.session.rememberDriver && state.session.driverAuthenticated ? state.session.driverId : null,
+                driverAuthenticated: Boolean(state.session.rememberDriver && state.session.driverAuthenticated),
+                adminAuthenticated: Boolean(state.session.rememberAdmin && state.session.adminAuthenticated)
+            };
+            safeStorageSet(STORAGE_KEYS.SESSION, JSON.stringify(toSave));
+        }
+
+        function confirmResetDemo() {
+            openConfirm(
+                'Mintaadatok visszaállítása',
+                'Biztosan visszaállítja az alapértelmezett magyar fuvarozói mintaadatokat és a 1234-es főnöki PIN-kódot?',
+                () => {
+                    const demo = createDemoData();
+                    state.drivers = demo.drivers;
+                    state.vehicles = demo.vehicles;
+                    state.shifts = demo.shifts;
+                    state.adminPin = '1234';
+                    persistData();
+                    renderAll();
+                    showToast('Mintaadatok visszaállítva!', 'info');
+                }
+            );
+        }
+
+        // =====================================================================
+        // FELSŐ SÁV: SZEREPKÖR-VÁLTÁS ÉS ZÁROLÁS
+        // =====================================================================
+        function selectRole(role) {
+            state.session.role = role === 'admin' ? 'admin' : 'driver';
+            persistSessionOnly();
+            updateRoleVisibility();
+        }
+
+        function lockCurrentSession() {
+            stopOdometerCamera();
+            if (state.session.role === 'admin') {
+                state.session.adminAuthenticated = false;
+                document.getElementById('admin-pin-input').value = '';
+                document.getElementById('admin-login-error').classList.add('hidden');
+            } else {
+                state.session.driverAuthenticated = false;
+                state.session.driverId = null;
+                state.wizard.selectedDriverId = '';
+                state.wizard.selectedVehicleId = '';
+                state.wizard.openShiftId = null;
+                state.wizard.kmValue = null;
+                state.wizard.cardConfirmed = false;
+                state.wizard.permitsConfirmed = false;
+                state.wizard.note = '';
+                state.wizard.step = 1;
+                document.getElementById('wizard-pin-input').value = '';
+                document.getElementById('wizard-step2-error').classList.add('hidden');
+            }
+            persistSessionOnly();
+            updateRoleVisibility();
+            showToast('Munkamenet zárolva.', 'info');
+        }
+
+        function updateRoleVisibility() {
+            const isAdmin = state.session.role === 'admin';
+            const driverBtn = document.getElementById('role-btn-driver');
+            const adminBtn = document.getElementById('role-btn-admin');
+            const driverView = document.getElementById('driver-view');
+            const adminView = document.getElementById('admin-view');
+            const lockBtn = document.getElementById('header-lock-btn');
+            const badge = document.getElementById('header-session-badge');
+            const mobDriverNav = document.getElementById('mobile-nav-driver');
+            const mobAdminNav = document.getElementById('mobile-nav-admin');
+
+            if (isAdmin) {
+                adminBtn.className = 'px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center gap-1.5 bg-white text-slate-900 shadow-2xs';
+                driverBtn.className = 'px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
+                adminView.classList.remove('hidden');
+                driverView.classList.add('hidden');
+                mobDriverNav.classList.add('hidden');
+                mobAdminNav.classList.remove('hidden');
+                mobAdminNav.classList.add('grid');
+            } else {
+                stopOdometerCamera();
+                driverBtn.className = 'px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center gap-1.5 bg-white text-slate-900 shadow-2xs';
+                adminBtn.className = 'px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
+                driverView.classList.remove('hidden');
+                adminView.classList.add('hidden');
+                mobDriverNav.classList.remove('hidden');
+                mobAdminNav.classList.add('hidden');
+                mobAdminNav.classList.remove('grid');
+            }
+
+            if (isAdmin && state.session.adminAuthenticated) {
+                document.getElementById('admin-login-card').classList.add('hidden');
+                document.getElementById('admin-dashboard').classList.remove('hidden');
+                lockBtn.classList.remove('hidden');
+                badge.className = 'hidden sm:inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+                badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span>Főnök aktív`;
+                renderAdminAll();
+            } else if (!isAdmin && state.session.driverAuthenticated && state.session.driverId) {
+                const drv = state.drivers.find(d => d.id === state.session.driverId);
+                if (drv) {
+                    lockBtn.classList.remove('hidden');
+                    badge.className = 'hidden sm:inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200';
+                    badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-blue-600"></span>${drv.name}`;
+                    prepareDriverWizardForAuthenticatedDriver(drv.id);
+                } else {
+                    state.session.driverAuthenticated = false;
+                    state.session.driverId = null;
+                    updateRoleVisibility();
+                }
+            } else {
+                document.getElementById('admin-login-card').classList.remove('hidden');
+                document.getElementById('admin-dashboard').classList.add('hidden');
+                lockBtn.classList.add('hidden');
+                badge.className = 'hidden sm:inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200';
+                badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-400"></span>${isAdmin ? 'Főnöki PIN' : 'Sofőr lépések'}`;
+                prepareDriverWizardUnauthenticated();
+            }
+
+            if (window.lucide && typeof window.lucide.createIcons === 'function') {
+                window.lucide.createIcons();
+            }
+        }
+
+        // =====================================================================
+        // SOFŐR LÉPTETŐ (WIZARD) LOGIKA: 1. NÉV -> 2. PIN -> 3. AUTÓ -> 4. KM -> 5. ÁTVÉTEL/LEADÁS
+        // =====================================================================
+        function populateWizardDriverSelect() {
+            const sel = document.getElementById('wizard-driver-select');
+            const currentVal = state.wizard.selectedDriverId || sel.value;
+            sel.innerHTML = '<option value="">-- Válasszon sofőrt --</option>';
+            state.drivers.forEach(d => {
+                const openShift = state.shifts.find(s => s.driverId === d.id && s.status === 'open');
+                sel.innerHTML += `<option value="${d.id}">${d.name}${openShift ? ' (Aktív műszak – Zárás)' : ''}</option>`;
+            });
+            if (currentVal && state.drivers.some(d => d.id === currentVal)) {
+                sel.value = currentVal;
+            }
+            onWizardDriverChange();
+        }
+
+        function onWizardDriverChange() {
+            const drvId = document.getElementById('wizard-driver-select').value;
+            const preview = document.getElementById('wizard-driver-preview');
+            document.getElementById('wizard-step1-error').classList.add('hidden');
+
+            if (!drvId) {
+                preview.classList.add('hidden');
+                state.wizard.selectedDriverId = '';
+                return;
+            }
+
+            const drv = state.drivers.find(d => d.id === drvId);
+            if (!drv) return;
+
+            state.wizard.selectedDriverId = drv.id;
+            const openShift = state.shifts.find(s => s.driverId === drv.id && s.status === 'open');
+            const veh = openShift ? state.vehicles.find(v => v.id === openShift.vehicleId) : null;
+
+            preview.classList.remove('hidden');
+            document.getElementById('wizard-driver-preview-name').textContent = drv.name;
+            document.getElementById('wizard-driver-preview-meta').textContent = `Jogosítvány: ${drv.license || '-'} • Tel: ${drv.phone}`;
+            const stBadge = document.getElementById('wizard-driver-shift-status');
+            if (openShift) {
+                stBadge.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200';
+                stBadge.textContent = `Zárás vár: ${veh ? veh.plate : 'Autó'}`;
+            } else {
+                stBadge.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+                stBadge.textContent = 'Indulásra kész';
+            }
+        }
+
+        function prepareDriverWizardUnauthenticated() {
+            populateWizardDriverSelect();
+            renderWizardStepVisibility(state.wizard.step || 1);
+            document.getElementById('driver-my-history-card').classList.add('hidden');
+        }
+
+        function prepareDriverWizardForAuthenticatedDriver(driverId) {
+            const drv = state.drivers.find(d => d.id === driverId);
+            if (!drv) return;
+
+            state.wizard.selectedDriverId = drv.id;
+            const openShift = state.shifts.find(s => s.driverId === drv.id && s.status === 'open');
+
+            if (openShift) {
+                state.wizard.mode = 'close';
+                state.wizard.openShiftId = openShift.id;
+                state.wizard.selectedVehicleId = openShift.vehicleId;
+            } else {
+                state.wizard.mode = 'start';
+                state.wizard.openShiftId = null;
+            }
+
+            if (state.wizard.step < 3) {
+                state.wizard.step = 3;
+            }
+
+            populateWizardDriverSelect();
+            populateWizardVehiclesForStart();
+            syncWizardStep3UI();
+            syncWizardStep4UI();
+            syncWizardStep5UI();
+            renderDriverMyHistory(drv.id);
+            renderWizardStepVisibility(state.wizard.step);
+        }
+
+        function goToWizardStep(targetStep) {
+            if (targetStep < 1 || targetStep > 5) return;
+
+            if (targetStep >= 3 && (!state.session.driverAuthenticated || state.session.driverId !== state.wizard.selectedDriverId)) {
+                if (!state.wizard.selectedDriverId) {
+                    renderWizardStepVisibility(1);
+                    return;
+                }
+                renderWizardStepVisibility(2);
+                return;
+            }
+
+            if (targetStep === 3) {
+                syncWizardStep3UI();
+            } else if (targetStep === 4) {
+                syncWizardStep4UI();
+            } else if (targetStep === 5) {
+                syncWizardStep5UI();
+            }
+
+            renderWizardStepVisibility(targetStep);
+        }
+
+        function renderWizardStepVisibility(stepNum) {
+            state.wizard.step = stepNum;
+            const isClose = state.wizard.mode === 'close';
+
+            document.getElementById('wizard-mode-badge').textContent = isClose
+                ? 'Műszak vége / Lezárás – Lépésről lépésre'
+                : 'Műszak indítása – Lépésről lépésre';
+            document.getElementById('wizard-mode-badge').className = isClose
+                ? 'text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200'
+                : 'text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200';
+            document.getElementById('wizard-step-counter').textContent = `${stepNum} / 5. lépés`;
+
+            for (let i = 1; i <= 5; i++) {
+                const panel = document.getElementById(`wizard-step-${i}`);
+                const pill = document.getElementById(`step-pill-${i}`);
+                if (i === stepNum) {
+                    panel.classList.remove('hidden');
+                    pill.className = 'step-pill-active border rounded-xl py-2 px-1.5 text-center truncate transition cursor-pointer';
+                } else {
+                    panel.classList.add('hidden');
+                    if (i < stepNum) {
+                        pill.className = 'step-pill-done border rounded-xl py-2 px-1.5 text-center truncate transition cursor-pointer';
+                    } else {
+                        pill.className = 'step-pill-pending border rounded-xl py-2 px-1.5 text-center truncate transition cursor-pointer';
+                    }
+                }
+            }
+            if (window.lucide && typeof window.lucide.createIcons === 'function') {
+                window.lucide.createIcons();
+            }
+        }
+
+        function confirmStep1AndNext() {
+            const drvId = document.getElementById('wizard-driver-select').value;
+            const errEl = document.getElementById('wizard-step1-error');
+            if (!drvId) {
+                errEl.textContent = 'Kérjük, válassza ki a nevét a folytatáshoz!';
+                errEl.classList.remove('hidden');
+                return;
+            }
+            errEl.classList.add('hidden');
+            state.wizard.selectedDriverId = drvId;
+
+            const drv = state.drivers.find(d => d.id === drvId);
+            document.getElementById('wizard-pin-title').textContent = `${drv ? drv.name : 'Sofőr'} – 4 jegyű PIN kód`;
+            document.getElementById('wizard-step2-error').classList.add('hidden');
+
+            if (state.session.driverAuthenticated && state.session.driverId === drvId) {
+                prepareDriverWizardForAuthenticatedDriver(drvId);
+                goToWizardStep(3);
+                return;
+            }
+
+            document.getElementById('wizard-pin-input').value = '';
+            renderWizardStepVisibility(2);
+            setTimeout(() => {
+                const pinInp = document.getElementById('wizard-pin-input');
+                if (pinInp) pinInp.focus();
+            }, 80);
+        }
+
+        function fillWizardDemoPin() {
+            const drv = state.drivers.find(d => d.id === state.wizard.selectedDriverId);
+            if (drv) {
+                document.getElementById('wizard-pin-input').value = drv.pin;
+                document.getElementById('wizard-step2-error').classList.add('hidden');
+            }
+        }
+
+        document.getElementById('wizard-pin-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const drvId = state.wizard.selectedDriverId;
+            const pin = document.getElementById('wizard-pin-input').value.trim();
+            const remember = document.getElementById('wizard-remember-device').checked;
+            const errEl = document.getElementById('wizard-step2-error');
+            const drv = state.drivers.find(d => d.id === drvId);
+
+            if (!drv) {
+                errEl.textContent = 'Nincs kiválasztva sofőr.';
+                errEl.classList.remove('hidden');
+                return;
+            }
+            if (!/^[0-9]{4}$/.test(pin)) {
+                errEl.textContent = 'A PIN kód pontosan 4 számjegy legyen!';
+                errEl.classList.remove('hidden');
+                return;
+            }
+            if (drv.pin !== pin) {
+                errEl.textContent = `Hibás PIN kód ${drv.name} számára.`;
+                errEl.classList.remove('hidden');
+                return;
+            }
+
+            errEl.classList.add('hidden');
+            state.session.role = 'driver';
+            state.session.driverId = drv.id;
+            state.session.driverAuthenticated = true;
+            state.session.rememberDriver = remember;
+            persistSessionOnly();
+
+            document.getElementById('wizard-pin-input').value = '';
+            document.getElementById('header-lock-btn').classList.remove('hidden');
+            document.getElementById('header-session-badge').innerHTML = `<span class="w-2 h-2 rounded-full bg-blue-600"></span>${drv.name}`;
+
+            state.wizard.step = 3;
+            prepareDriverWizardForAuthenticatedDriver(drv.id);
+            showToast(`PIN elfogadva – ${drv.name}`);
+        });
+
+        function populateWizardVehiclesForStart() {
+            const sel = document.getElementById('wizard-vehicle-select');
+            const busyVehicleIds = new Set(
+                state.shifts.filter(s => s.status === 'open').map(s => s.vehicleId)
+            );
+            const available = state.vehicles.filter(v => !busyVehicleIds.has(v.id));
+            const prev = state.wizard.selectedVehicleId || sel.value;
+
+            sel.innerHTML = '<option value="">-- Válasszon autót --</option>';
+            available.forEach(v => {
+                sel.innerHTML += `<option value="${v.id}">${v.plate} • ${v.model} (${v.type})</option>`;
+            });
+
+            if (prev && available.some(v => v.id === prev)) {
+                sel.value = prev;
+            }
+            onWizardVehicleSelectChange();
+        }
+
+        function onWizardVehicleSelectChange() {
+            const vehId = document.getElementById('wizard-vehicle-select').value;
+            state.wizard.selectedVehicleId = vehId;
+            document.getElementById('wizard-step3-error').classList.add('hidden');
+            renderWizardVehicleSummaryCard(vehId);
+
+            if (vehId) {
+                const veh = state.vehicles.find(v => v.id === vehId);
+                const lastKm = getSuggestedStartKmForVehicle(vehId, veh ? veh.odometer : 0);
+                state.wizard.kmValue = lastKm;
+            }
+        }
+
+        function getSuggestedStartKmForVehicle(vehicleId, fallbackOdometer = 0) {
+            const closedForVeh = state.shifts
+                .filter(s => s.vehicleId === vehicleId && s.endKm !== null)
+                .sort((a, b) => Number(b.endKm) - Number(a.endKm));
+            if (closedForVeh.length > 0) {
+                return Math.max(Number(closedForVeh[0].endKm) || 0, Number(fallbackOdometer) || 0);
+            }
+            return Number(fallbackOdometer) || 0;
+        }
+
+        function renderWizardVehicleSummaryCard(vehicleId) {
+            const card = document.getElementById('wizard-selected-vehicle-card');
+            const veh = state.vehicles.find(v => v.id === vehicleId);
+            if (!veh) {
+                card.classList.add('hidden');
+                return;
+            }
+            card.classList.remove('hidden');
+            document.getElementById('w-veh-model').textContent = `${veh.model} (${veh.type})`;
+            document.getElementById('w-veh-card').textContent = veh.fuelCard || 'Nincs megadva';
+            document.getElementById('w-veh-permits').textContent = veh.permits || 'Nincs megadva';
+        }
+
+        function syncWizardStep3UI() {
+            const drv = state.drivers.find(d => d.id === state.wizard.selectedDriverId);
+            document.getElementById('wizard-active-driver-pill').textContent = drv ? drv.name : 'Sofőr';
+            const isClose = state.wizard.mode === 'close';
+
+            if (isClose) {
+                const shift = state.shifts.find(s => s.id === state.wizard.openShiftId);
+                const veh = shift ? state.vehicles.find(v => v.id === shift.vehicleId) : null;
+                document.getElementById('wizard-step3-title').textContent = 'Műszakban lévő autó megerősítése';
+                document.getElementById('wizard-start-vehicle-box').classList.add('hidden');
+                document.getElementById('wizard-close-vehicle-box').classList.remove('hidden');
+                document.getElementById('wizard-close-vehicle-plate').textContent = veh ? veh.plate : 'Jármű';
+                document.getElementById('wizard-close-vehicle-details').textContent = veh && shift
+                    ? `${veh.model} • Induló óra: ${formatKm(shift.startKm)} (${shift.date})`
+                    : '';
+                renderWizardVehicleSummaryCard(veh ? veh.id : '');
+            } else {
+                document.getElementById('wizard-step3-title').textContent = 'Autó kiválasztása';
+                document.getElementById('wizard-start-vehicle-box').classList.remove('hidden');
+                document.getElementById('wizard-close-vehicle-box').classList.add('hidden');
+                populateWizardVehiclesForStart();
+            }
+        }
+
+        function confirmStep3AndNext() {
+            const errEl = document.getElementById('wizard-step3-error');
+            if (state.wizard.mode === 'close') {
+                if (!state.wizard.openShiftId) {
+                    errEl.textContent = 'Nincs aktív műszak.';
+                    errEl.classList.remove('hidden');
+                    return;
+                }
+            } else {
+                const vehId = document.getElementById('wizard-vehicle-select').value;
+                if (!vehId) {
+                    errEl.textContent = 'Válasszon ki egy szabad autót a folytatáshoz!';
+                    errEl.classList.remove('hidden');
+                    return;
+                }
+                state.wizard.selectedVehicleId = vehId;
+            }
+            errEl.classList.add('hidden');
+            syncWizardStep4UI();
+            renderWizardStepVisibility(4);
+        }
+
+        // =====================================================================
+        // LÉPÉS 4: KM ÓRA BEOLVASÁSA KAMERÁVAL (ÉLŐ KAMERA / FOTÓ + OCR + KÉZI)
+        // =====================================================================
+        function syncWizardStep4UI() {
+            const isClose = state.wizard.mode === 'close';
+            const veh = state.vehicles.find(v => v.id === state.wizard.selectedVehicleId);
+            const kmInput = document.getElementById('wizard-km-value');
+            const labelEl = document.getElementById('wizard-km-input-label');
+            const hintEl = document.getElementById('wizard-km-hint');
+            const calcLabelEl = document.getElementById('wizard-km-calc-label');
+            const calcSubEl = document.getElementById('wizard-km-calc-sub');
+            const calcValEl = document.getElementById('wizard-km-calc-val');
+
+            document.getElementById('wizard-step4-plate').textContent = veh ? veh.plate : '-';
+            document.getElementById('wizard-step4-error').classList.add('hidden');
+
+            if (isClose) {
+                const shift = state.shifts.find(s => s.id === state.wizard.openShiftId);
+                const startKm = shift ? Number(shift.startKm) || 0 : 0;
+                document.getElementById('wizard-step4-title').textContent = 'Záró KM óra beolvasása kamerával';
+                labelEl.textContent = 'Nap végi (záró) KM óra állás (km) *';
+                kmInput.min = startKm;
+                hintEl.textContent = `Induló óraállás: ${formatKm(startKm)} • Fotóval vagy kézzel is megadható`;
+                calcLabelEl.textContent = 'Napi megtett km';
+                calcSubEl.textContent = `Kezdő: ${formatKm(startKm)}`;
+
+                if (state.wizard.kmValue !== null && Number(state.wizard.kmValue) >= startKm) {
+                    kmInput.value = state.wizard.kmValue;
+                } else {
+                    kmInput.value = '';
+                }
+            } else {
+                const suggested = state.wizard.kmValue !== null
+                    ? Number(state.wizard.kmValue)
+                    : getSuggestedStartKmForVehicle(veh ? veh.id : '', veh ? veh.odometer : 0);
+
+                document.getElementById('wizard-step4-title').textContent = 'Kezdő KM óra beolvasása kamerával';
+                labelEl.textContent = 'Induló (kezdő) KM óra állás (km) *';
+                kmInput.min = 0;
+                hintEl.textContent = 'Beolvashatja kamerával/fotóról, vagy kézzel is beírhatja/javíthatja';
+                calcLabelEl.textContent = 'Javasolt induló óra';
+                calcSubEl.textContent = 'Kézzel is módosítható';
+                calcValEl.textContent = formatKm(suggested);
+                kmInput.value = suggested;
+                state.wizard.kmValue = suggested;
+            }
+
+            updateWizardKmCalc();
+        }
+
+        function updateWizardKmCalc() {
+            const valRaw = document.getElementById('wizard-km-value').value;
+            const calcValEl = document.getElementById('wizard-km-calc-val');
+            const isClose = state.wizard.mode === 'close';
+
+            if (valRaw === '') {
+                state.wizard.kmValue = null;
+                calcValEl.textContent = isClose ? '0 km' : '-';
+                calcValEl.className = 'text-lg font-extrabold font-mono-num text-amber-400';
+                return;
+            }
+
+            const num = Number(valRaw);
+            state.wizard.kmValue = Number.isNaN(num) ? null : num;
+
+            if (isClose) {
+                const shift = state.shifts.find(s => s.id === state.wizard.openShiftId);
+                const startKm = shift ? Number(shift.startKm) || 0 : 0;
+                const diff = num - startKm;
+                if (diff < 0) {
+                    calcValEl.textContent = 'Kisebb a kezdőnél!';
+                    calcValEl.className = 'text-sm font-extrabold font-mono-num text-rose-400';
+                } else {
+                    calcValEl.textContent = `+${diff.toLocaleString('hu-HU')} km`;
+                    calcValEl.className = 'text-lg font-extrabold font-mono-num text-emerald-400';
+                }
+            } else {
+                calcValEl.textContent = formatKm(num);
+                calcValEl.className = 'text-lg font-extrabold font-mono-num text-amber-400';
+            }
+        }
+
+        async function startOdometerCamera() {
+            const errEl = document.getElementById('wizard-step4-error');
+            errEl.classList.add('hidden');
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                errEl.textContent = 'A kamera élő elérése ezen az eszközön/böngészőben nem támogatott. Használja a „Fotó kiválasztása” gombot vagy írja be kézzel!';
+                errEl.classList.remove('hidden');
+                return;
+            }
+
+            try {
+                stopOdometerCamera();
+                cameraStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: 'environment' } },
+                    audio: false
+                });
+                const video = document.getElementById('odometer-video');
+                video.srcObject = cameraStream;
+                document.getElementById('camera-live-wrapper').classList.remove('hidden');
+                document.getElementById('camera-capture-btn').classList.remove('hidden');
+                document.getElementById('camera-stop-btn').classList.remove('hidden');
+            } catch (err) {
+                console.warn('Kamera indítási hiba:', err);
+                errEl.textContent = 'Nem sikerült megnyitni a kamerát (engedélyezze a kamera hozzáférést, vagy válasszon fotót / írja be kézzel).';
+                errEl.classList.remove('hidden');
+            }
+        }
+
+        function stopOdometerCamera() {
+            if (cameraStream) {
+                try {
+                    cameraStream.getTracks().forEach(track => track.stop());
+                } catch (_) {}
+                cameraStream = null;
+            }
+            const video = document.getElementById('odometer-video');
+            if (video) video.srcObject = null;
+            document.getElementById('camera-live-wrapper').classList.add('hidden');
+            document.getElementById('camera-capture-btn').classList.add('hidden');
+            document.getElementById('camera-stop-btn').classList.add('hidden');
+        }
+
+        function captureOdometerPhoto() {
+            const video = document.getElementById('odometer-video');
+            const canvas = document.getElementById('odometer-canvas');
+            if (!video || !video.videoWidth) return;
+
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+            stopOdometerCamera();
+            runOcrOnImageSource(dataUrl);
+        }
+
+        function handleOdometerFileUpload(event) {
+            const file = event && event.target && event.target.files ? event.target.files[0] : null;
+            if (!file) return;
+            stopOdometerCamera();
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                runOcrOnImageSource(e && e.target ? e.target.result : null);
+            };
+            reader.readAsDataURL(file);
+            if (event && event.target) {
+                event.target.value = '';
+            }
+        }
+
+        async function runOcrOnImageSource(imgSrc) {
+            if (!imgSrc) return;
+            const previewBox = document.getElementById('odometer-photo-preview-box');
+            const imgEl = document.getElementById('odometer-photo-img');
+            const statusEl = document.getElementById('odometer-ocr-status');
+            const kmInput = document.getElementById('wizard-km-value');
+
+            previewBox.classList.remove('hidden');
+            imgEl.src = imgSrc;
+            statusEl.textContent = 'KM óra számjegyek felismerése folyamatban...';
+
+            if (!window.Tesseract || typeof window.Tesseract.recognize !== 'function') {
+                statusEl.textContent = 'Automatikus felismerő nem érhető el – írja be vagy ellenőrizze a KM óra állást kézzel.';
+                return;
+            }
+
+            try {
+                const result = await window.Tesseract.recognize(imgSrc, 'eng');
+                const rawText = (result && result.data && result.data.text) ? result.data.text : '';
+                const matches = rawText.match(/[0-9][0-9\s.,]{2,8}[0-9]/g) || [];
+                const candidates = matches
+                    .map(m => Number(m.replace(/[^0-9]/g, '')))
+                    .filter(n => !Number.isNaN(n) && n >= 100 && n <= 9999999);
+
+                if (candidates.length > 0) {
+                    const best = candidates.sort((a, b) => b - a)[0];
+                    kmInput.value = best;
+                    updateWizardKmCalc();
+                    statusEl.textContent = `Felismert érték: ${formatKm(best)} (szükség esetén kézzel módosítható).`;
+                    showToast(`Beolvasva: ${formatKm(best)}`);
+                } else {
+                    statusEl.textContent = 'Nem sikerült egyértelmű számot kiolvasni – írja be a KM óra állást kézzel.';
+                }
+            } catch (err) {
+                console.warn('OCR hiba:', err);
+                statusEl.textContent = 'Képkiolvasási hiba – írja be a KM óra állást kézzel.';
+            }
+        }
+
+        function confirmStep4AndNext() {
+            stopOdometerCamera();
+            const errEl = document.getElementById('wizard-step4-error');
+            const raw = document.getElementById('wizard-km-value').value;
+            const km = Number(raw);
+
+            if (raw === '' || Number.isNaN(km) || km < 0) {
+                errEl.textContent = 'Adjon meg érvényes KM óra állást!';
+                errEl.classList.remove('hidden');
+                return;
+            }
+
+            if (state.wizard.mode === 'close') {
+                const shift = state.shifts.find(s => s.id === state.wizard.openShiftId);
+                const startKm = shift ? Number(shift.startKm) || 0 : 0;
+                if (km < startKm) {
+                    errEl.textContent = `A záró KM óra (${formatKm(km)}) nem lehet kisebb az induló KM óránál (${formatKm(startKm)})!`;
+                    errEl.classList.remove('hidden');
+                    return;
+                }
+            }
+
+            errEl.classList.add('hidden');
+            state.wizard.kmValue = km;
+            syncWizardStep5UI();
+            renderWizardStepVisibility(5);
+        }
+
+        // =====================================================================
+        // LÉPÉS 5: TANKOLÓKÁRTYA ÉS DOKUMENTUMOK/ENGEDÉLYEK ÁTVÉVE / LEADVA
+        // =====================================================================
+        function syncWizardStep5UI() {
+            const isClose = state.wizard.mode === 'close';
+            const drv = state.drivers.find(d => d.id === state.wizard.selectedDriverId);
+            const veh = state.vehicles.find(v => v.id === state.wizard.selectedVehicleId);
+            const openShift = isClose ? state.shifts.find(s => s.id === state.wizard.openShiftId) : null;
+
+            const cardText = isClose
+                ? (openShift ? openShift.fuelCard : (veh ? veh.fuelCard : '-'))
+                : (veh ? veh.fuelCard : '-');
+            const permitsText = isClose
+                ? (openShift ? openShift.permits : (veh ? veh.permits : '-'))
+                : (veh ? veh.permits : '-');
+
+            document.getElementById('wizard-step5-error').classList.add('hidden');
+
+            if (isClose) {
+                const startKm = openShift ? Number(openShift.startKm) || 0 : 0;
+                const endKm = state.wizard.kmValue !== null ? Number(state.wizard.kmValue) : startKm;
+                const diff = Math.max(0, endKm - startKm);
+
+                document.getElementById('wizard-step5-title').textContent = 'Tankolókártya és engedélyek leadása';
+                document.getElementById('wizard-card-check-label').textContent = 'Tankolókártya leadva';
+                document.getElementById('wizard-card-check-desc').textContent = cardText || 'Kártya adatok';
+                document.getElementById('wizard-permits-check-label').textContent = 'Dokumentumok és engedélyek leadva';
+                document.getElementById('wizard-permits-check-desc').textContent = permitsText || 'Engedélyek és okmányok';
+                document.getElementById('wizard-final-submit-label').textContent = 'Műszak lezárása';
+                document.getElementById('wizard-note-input').value = openShift ? (openShift.note || '') : '';
+
+                document.getElementById('wizard-step5-summary').innerHTML = `
+                    <div><span class="text-slate-500 block">Sofőr</span><strong class="text-slate-900">${drv ? drv.name : '-'}</strong></div>
+                    <div><span class="text-slate-500 block">Autó / Záró KM</span><strong class="text-slate-900 font-mono-num">${veh ? veh.plate : '-'} • ${formatKm(endKm)}</strong></div>
+                    <div><span class="text-slate-500 block">Napi futás</span><strong class="text-emerald-700 font-mono-num">+${diff.toLocaleString('hu-HU')} km</strong></div>
+                `;
+            } else {
+                const startKm = state.wizard.kmValue !== null ? Number(state.wizard.kmValue) : 0;
+                document.getElementById('wizard-step5-title').textContent = 'Tankolókártya és engedélyek átvétele';
+                document.getElementById('wizard-card-check-label').textContent = 'Tankolókártya átvéve';
+                document.getElementById('wizard-card-check-desc').textContent = cardText || 'Kártya adatok';
+                document.getElementById('wizard-permits-check-label').textContent = 'Dokumentumok és engedélyek átvéve';
+                document.getElementById('wizard-permits-check-desc').textContent = permitsText || 'Engedélyek és okmányok';
+                document.getElementById('wizard-final-submit-label').textContent = 'Műszak indítása';
+                document.getElementById('wizard-note-input').value = state.wizard.note || '';
+
+                document.getElementById('wizard-step5-summary').innerHTML = `
+                    <div><span class="text-slate-500 block">Sofőr</span><strong class="text-slate-900">${drv ? drv.name : '-'}</strong></div>
+                    <div><span class="text-slate-500 block">Autó</span><strong class="text-slate-900 font-mono-num">${veh ? `${veh.plate} (${veh.model})` : '-'}</strong></div>
+                    <div><span class="text-slate-500 block">Kezdő KM óra</span><strong class="text-blue-700 font-mono-num">${formatKm(startKm)}</strong></div>
+                `;
+            }
+
+            document.getElementById('wizard-card-confirm-check').checked = false;
+            document.getElementById('wizard-permits-confirm-check').checked = false;
+        }
+
+        function submitWizardAction() {
+            const errEl = document.getElementById('wizard-step5-error');
+            const cardOk = document.getElementById('wizard-card-confirm-check').checked;
+            const permitsOk = document.getElementById('wizard-permits-confirm-check').checked;
+            const note = document.getElementById('wizard-note-input').value.trim();
+
+            if (!cardOk || !permitsOk) {
+                errEl.textContent = state.wizard.mode === 'close'
+                    ? 'A műszak lezárásához kötelező bejelölni a tankolókártya és a dokumentumok/engedélyek leadását!'
+                    : 'A műszak indításához kötelező bejelölni a tankolókártya és a dokumentumok/engedélyek átvételét!';
+                errEl.classList.remove('hidden');
+                return;
+            }
+
+            errEl.classList.add('hidden');
+            const drv = state.drivers.find(d => d.id === state.wizard.selectedDriverId);
+            const veh = state.vehicles.find(v => v.id === state.wizard.selectedVehicleId);
+            if (!drv || !veh) return;
+
+            if (state.wizard.mode === 'close') {
+                const shift = state.shifts.find(s => s.id === state.wizard.openShiftId);
+                if (!shift) return;
+                const endKm = Number(state.wizard.kmValue);
+                shift.endKm = endKm;
+                shift.distance = Math.max(0, endKm - Number(shift.startKm || 0));
+                shift.cardReturned = true;
+                shift.permitsReturned = true;
+                shift.status = 'closed';
+                if (note) shift.note = note;
+
+                if (veh && endKm > (Number(veh.odometer) || 0)) {
+                    veh.odometer = endKm;
+                }
+
+                persistData();
+                state.wizard.mode = 'start';
+                state.wizard.openShiftId = null;
+                state.wizard.selectedVehicleId = '';
+                state.wizard.kmValue = null;
+                state.wizard.step = 3;
+
+                showToast(`Műszak lezárva! Napi futás: ${formatKm(shift.distance)}`);
+                prepareDriverWizardForAuthenticatedDriver(drv.id);
+            } else {
+                const startKm = Number(state.wizard.kmValue) || 0;
+                const newShift = {
+                    id: generateId('shf'),
+                    date: getTodayStr(),
+                    driverId: drv.id,
+                    vehicleId: veh.id,
+                    fuelCard: veh.fuelCard || '',
+                    permits: veh.permits || '',
+                    cardTaken: true,
+                    permitsTaken: true,
+                    cardReturned: false,
+                    permitsReturned: false,
+                    startKm,
+                    endKm: null,
+                    distance: 0,
+                    status: 'open',
+                    note
+                };
+
+                state.shifts.unshift(newShift);
+                if (veh && startKm > (Number(veh.odometer) || 0)) {
+                    veh.odometer = startKm;
+                }
+
+                persistData();
+                state.wizard.mode = 'close';
+                state.wizard.openShiftId = newShift.id;
+                state.wizard.selectedVehicleId = veh.id;
+                state.wizard.kmValue = null;
+                state.wizard.note = '';
+                state.wizard.step = 3;
+
+                showToast(`Műszak elindítva (${veh.plate}, kezdő: ${formatKm(startKm)})!`);
+                prepareDriverWizardForAuthenticatedDriver(drv.id);
+            }
+        }
+
+        function renderDriverMyHistory(driverId) {
+            const card = document.getElementById('driver-my-history-card');
+            const list = document.getElementById('driver-my-history-list');
+            const mine = state.shifts
+                .filter(s => s.driverId === driverId)
+                .sort((a, b) => b.date.localeCompare(a.date))
+                .slice(0, 5);
+
+            card.classList.remove('hidden');
+            if (mine.length === 0) {
+                list.innerHTML = `<p class="py-3 text-xs text-slate-500">Még nincs korábbi bejegyzése.</p>`;
+                return;
+            }
+
+            list.innerHTML = mine.map(s => {
+                const veh = state.vehicles.find(v => v.id === s.vehicleId);
+                return `
+                    <div class="py-2.5 flex items-center justify-between gap-2">
+                        <div>
+                            <span class="font-bold text-slate-900">${s.date}</span>
+                            <span class="font-mono-num text-xs font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-800 ml-1.5">${veh ? veh.plate : '-'}</span>
+                            <p class="text-xs text-slate-500 mt-0.5 font-mono-num">Kezdő: ${formatKm(s.startKm)} • Záró: ${s.endKm !== null ? formatKm(s.endKm) : 'folyamatban'}</p>
+                        </div>
+                        <span class="text-xs font-extrabold font-mono-num ${s.status === 'closed' ? 'text-emerald-700' : 'text-amber-700'}">
+                            ${s.status === 'closed' ? `+${Number(s.distance || 0).toLocaleString('hu-HU')} km` : 'Folyamatban'}
+                        </span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // =====================================================================
+        // FŐNÖKI NÉZET LOGIKA (PIN, KPI, SZŰRŐK, MENETNAPLÓ, ÖSSZESÍTŐ, TÖRZADAT)
+        // =====================================================================
+        function quickAdminPinFill() {
+            document.getElementById('admin-pin-input').value = state.adminPin;
+            document.getElementById('admin-login-error').classList.add('hidden');
+        }
+
+        document.getElementById('admin-login-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const pin = document.getElementById('admin-pin-input').value.trim();
+            const remember = document.getElementById('admin-remember-device').checked;
+            const errBox = document.getElementById('admin-login-error');
+
+            if (pin !== state.adminPin) {
+                errBox.textContent = 'Hibás főnöki PIN-kód! Próbálja újra.';
+                errBox.classList.remove('hidden');
+                return;
+            }
+
+            errBox.classList.add('hidden');
+            state.session.role = 'admin';
+            state.session.adminAuthenticated = true;
+            state.session.rememberAdmin = remember;
+            persistSessionOnly();
+            document.getElementById('admin-pin-input').value = '';
+            updateRoleVisibility();
+            showToast('Üdvözöljük a Főnöki Nézetben!');
+        });
+
+        function switchAdminTab(tab) {
+            const tabs = ['logbook', 'summary', 'master'];
+            tabs.forEach(t => {
+                const btn = document.getElementById(`admin-tab-${t}`);
+                const panel = document.getElementById(`admin-panel-${t}`);
+                if (t === tab) {
+                    btn.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 text-white transition flex items-center gap-2';
+                    panel.classList.remove('hidden');
+                } else {
+                    btn.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:bg-slate-100 transition flex items-center gap-2';
+                    panel.classList.add('hidden');
+                }
+            });
+            renderAdminAll();
+            if (window.lucide && typeof window.lucide.createIcons === 'function') {
+                window.lucide.createIcons();
+            }
+        }
+
+        function onFilterPeriodChange() {
+            const mode = document.getElementById('filter-period-mode').value;
+            const dayInput = document.getElementById('filter-day');
+            const monthInput = document.getElementById('filter-month');
+            if (mode === 'day') {
+                dayInput.classList.remove('hidden');
+                monthInput.classList.add('hidden');
+            } else if (mode === 'month') {
+                dayInput.classList.add('hidden');
+                monthInput.classList.remove('hidden');
+                if (!monthInput.value) monthInput.value = getTodayStr().slice(0, 7);
+            } else {
+                dayInput.classList.add('hidden');
+                monthInput.classList.add('hidden');
+            }
+            renderAdminAll();
+        }
+
+        function populateAdminFilterDropdowns() {
+            const drvSel = document.getElementById('filter-driver');
+            const vehSel = document.getElementById('filter-vehicle');
+            const prevDrv = drvSel.value;
+            const prevVeh = vehSel.value;
+
+            drvSel.innerHTML = '<option value="">Minden sofőr</option>';
+            state.drivers.forEach(d => {
+                drvSel.innerHTML += `<option value="${d.id}">${d.name}</option>`;
+            });
+            if (prevDrv && state.drivers.some(d => d.id === prevDrv)) drvSel.value = prevDrv;
+
+            vehSel.innerHTML = '<option value="">Minden jármű</option>';
+            state.vehicles.forEach(v => {
+                vehSel.innerHTML += `<option value="${v.id}">${v.plate} (${v.model})</option>`;
+            });
+            if (prevVeh && state.vehicles.some(v => v.id === prevVeh)) vehSel.value = prevVeh;
+        }
+
+        function getFilteredAdminShifts() {
+            const mode = document.getElementById('filter-period-mode').value;
+            const dayVal = document.getElementById('filter-day').value;
+            const monthVal = document.getElementById('filter-month').value;
+            const drvVal = document.getElementById('filter-driver').value;
+            const vehVal = document.getElementById('filter-vehicle').value;
+            const stVal = document.getElementById('filter-status').value;
+
+            return state.shifts
+                .filter(s => {
+                    if (mode === 'day' && dayVal && s.date !== dayVal) return false;
+                    if (mode === 'month' && monthVal && !s.date.startsWith(monthVal)) return false;
+                    if (drvVal && s.driverId !== drvVal) return false;
+                    if (vehVal && s.vehicleId !== vehVal) return false;
+                    if (stVal && s.status !== stVal) return false;
+                    return true;
+                })
+                .sort((a, b) => b.date.localeCompare(a.date));
+        }
+
+        function renderAdminAll() {
+            populateAdminFilterDropdowns();
+            const filtered = getFilteredAdminShifts();
+
+            const openShifts = filtered.filter(s => s.status === 'open');
+            const totalKm = filtered.reduce((acc, s) => acc + (s.status === 'closed' ? Number(s.distance || 0) : 0), 0);
+
+            let alertCount = 0;
+            state.drivers.forEach(d => {
+                const st = checkExpiry(d.gkiExpiry);
+                if (st.level === 'expired' || st.level === 'soon') alertCount++;
+            });
+            state.vehicles.forEach(v => {
+                if (['expired', 'soon'].includes(checkExpiry(v.motExpiry).level)) alertCount++;
+                if (['expired', 'soon'].includes(checkExpiry(v.permitExpiry).level)) alertCount++;
+            });
+
+            document.getElementById('kpi-drivers').textContent = `${state.drivers.length} fő`;
+            document.getElementById('kpi-vehicles').textContent = `${filtered.length} / ${state.vehicles.length} db`;
+            document.getElementById('kpi-open-shifts').textContent = `${openShifts.length} folyamatban`;
+            document.getElementById('kpi-km').textContent = `${totalKm.toLocaleString('hu-HU')} km`;
+            document.getElementById('kpi-alerts').textContent = `${alertCount} db`;
+
+            const mode = document.getElementById('filter-period-mode').value;
+            const periodLabel = mode === 'day'
+                ? `Nap: ${document.getElementById('filter-day').value || '-'}`
+                : mode === 'month'
+                    ? `Hónap: ${document.getElementById('filter-month').value || '-'}`
+                    : 'Összes időszak';
+            document.getElementById('admin-filter-summary').textContent = `${periodLabel} • ${filtered.length} menetbejegyzés`;
+            document.getElementById('kpi-km-sub').textContent = `${periodLabel} • ${filtered.filter(s => s.status === 'closed').length} lezárt`;
+
+            const tbody = document.getElementById('admin-logbook-body');
+            const tfoot = document.getElementById('admin-logbook-foot');
+            const empty = document.getElementById('admin-logbook-empty');
+            tbody.innerHTML = '';
+
+            if (filtered.length === 0) {
+                empty.classList.remove('hidden');
+                tfoot.innerHTML = '';
+            } else {
+                empty.classList.add('hidden');
+                filtered.forEach(s => {
+                    const drv = state.drivers.find(d => d.id === s.driverId);
+                    const veh = state.vehicles.find(v => v.id === s.vehicleId);
+                    const isClosed = s.status === 'closed';
+
+                    const tr = document.createElement('tr');
+                    tr.className = 'hover:bg-slate-50 transition';
+                    tr.innerHTML = `
+                        <td class="py-3 px-4 whitespace-nowrap">
+                            <div class="font-bold text-slate-900">${s.date}</div>
+                            <span class="inline-flex items-center gap-1 mt-1 text-[11px] font-bold px-2 py-0.5 rounded-full ${isClosed ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'}">
+                                ${isClosed ? 'Lezárva' : 'Folyamatban'}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4">
+                            <div class="font-bold text-slate-900">${drv ? drv.name : 'Ismeretlen sofőr'}</div>
+                            <div class="text-xs text-slate-500">${drv ? drv.phone : ''}</div>
+                        </td>
+                        <td class="py-3 px-4 whitespace-nowrap">
+                            <span class="font-mono-num text-xs font-extrabold px-2.5 py-1 rounded-lg bg-slate-900 text-amber-400">${veh ? veh.plate : '-'}</span>
+                            <div class="text-xs text-slate-600 mt-1">${veh ? veh.model : ''}</div>
+                        </td>
+                        <td class="py-3 px-4 max-w-xs">
+                            <div class="text-xs font-semibold text-slate-800 truncate" title="${s.fuelCard || ''}">${s.fuelCard || '-'}</div>
+                            <div class="text-xs text-slate-500 truncate mt-0.5" title="${s.permits || ''}">${s.permits || '-'}</div>
+                            ${s.note ? `<div class="text-[11px] text-blue-700 bg-blue-50 px-2 py-0.5 rounded mt-1 inline-block">${s.note}</div>` : ''}
+                        </td>
+                        <td class="py-3 px-4 whitespace-nowrap text-xs space-y-1">
+                            <div>
+                                <span class="font-bold text-slate-500">Átvétel:</span>
+                                <span class="ml-1 font-semibold ${s.cardTaken && s.permitsTaken ? 'text-blue-700' : 'text-rose-600'}">
+                                    ${s.cardTaken ? 'Kártya ✓' : 'Kártya ✗'} / ${s.permitsTaken ? 'Eng. ✓' : 'Eng. ✗'}
+                                </span>
+                            </div>
+                            <div>
+                                <span class="font-bold text-slate-500">Leadás:</span>
+                                <span class="ml-1 font-semibold ${s.cardReturned && s.permitsReturned ? 'text-emerald-700' : 'text-amber-700'}">
+                                    ${s.cardReturned ? 'Kártya ✓' : 'Kártya –'} / ${s.permitsReturned ? 'Eng. ✓' : 'Eng. –'}
+                                </span>
+                            </div>
+                        </td>
+                        <td class="py-3 px-4 text-right font-mono-num font-semibold text-slate-700 whitespace-nowrap">${formatKm(s.startKm)}</td>
+                        <td class="py-3 px-4 text-right font-mono-num font-semibold whitespace-nowrap">${isClosed ? formatKm(s.endKm) : '<span class="text-amber-700 font-sans text-xs font-bold">Úton...</span>'}</td>
+                        <td class="py-3 px-4 text-right font-mono-num font-extrabold whitespace-nowrap ${isClosed ? 'text-blue-700' : 'text-slate-400'}">${isClosed ? `+${Number(s.distance || 0).toLocaleString('hu-HU')} km` : '-'}</td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap no-print">
+                            <div class="inline-flex items-center gap-1">
+                                <button type="button" onclick="openEditShiftModal('${s.id}')" class="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition" title="Szerkesztés">
+                                    <i data-lucide="pencil" class="w-4 h-4"></i>
+                                </button>
+                                <button type="button" onclick="deleteShiftAdmin('${s.id}')" class="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition" title="Törlés">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+
+                tfoot.innerHTML = `
+                    <tr>
+                        <td colspan="7" class="py-3 px-4 text-right text-xs uppercase tracking-wider text-slate-300">Összesített napi futásteljesítmény:</td>
+                        <td class="py-3 px-4 text-right font-mono-num text-base text-amber-400 whitespace-nowrap">${totalKm.toLocaleString('hu-HU')} km</td>
+                        <td class="no-print"></td>
+                    </tr>
+                `;
+            }
+
+            const sumDrvBody = document.getElementById('summary-drivers-body');
+            sumDrvBody.innerHTML = state.drivers.map(d => {
+                const dShifts = filtered.filter(s => s.driverId === d.id);
+                const km = dShifts.reduce((a, b) => a + (b.status === 'closed' ? Number(b.distance || 0) : 0), 0);
+                const openCnt = dShifts.filter(s => s.status === 'open').length;
+                return `
+                    <tr>
+                        <td class="py-3 px-4 font-bold text-slate-900">${d.name}</td>
+                        <td class="py-3 px-4 text-right font-mono-num">${dShifts.length}</td>
+                        <td class="py-3 px-4 text-right font-mono-num ${openCnt > 0 ? 'text-amber-700 font-bold' : 'text-slate-500'}">${openCnt}</td>
+                        <td class="py-3 px-4 text-right font-mono-num font-extrabold text-blue-700">${km.toLocaleString('hu-HU')} km</td>
+                    </tr>
+                `;
+            }).join('');
+
+            const sumVehBody = document.getElementById('summary-vehicles-body');
+            sumVehBody.innerHTML = state.vehicles.map(v => {
+                const vShifts = filtered.filter(s => s.vehicleId === v.id);
+                const km = vShifts.reduce((a, b) => a + (b.status === 'closed' ? Number(b.distance || 0) : 0), 0);
+                return `
+                    <tr>
+                        <td class="py-3 px-4">
+                            <span class="font-mono-num font-bold text-slate-900">${v.plate}</span>
+                            <span class="text-xs text-slate-500 ml-1.5">${v.type}</span>
+                        </td>
+                        <td class="py-3 px-4 text-right font-mono-num">${vShifts.length}</td>
+                        <td class="py-3 px-4 text-right font-mono-num text-slate-700">${formatKm(v.odometer)}</td>
+                        <td class="py-3 px-4 text-right font-mono-num font-extrabold text-blue-700">${km.toLocaleString('hu-HU')} km</td>
+                    </tr>
+                `;
+            }).join('');
+
+            renderMasterData();
+            if (window.lucide && typeof window.lucide.createIcons === 'function') {
+                window.lucide.createIcons();
+            }
+        }
+
+        function openEditShiftModal(shiftId) {
+            const s = state.shifts.find(item => item.id === shiftId);
+            if (!s) return;
+
+            const drvSel = document.getElementById('edit-shift-driver');
+            const vehSel = document.getElementById('edit-shift-vehicle');
+            drvSel.innerHTML = state.drivers.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+            vehSel.innerHTML = state.vehicles.map(v => `<option value="${v.id}">${v.plate} – ${v.model}</option>`).join('');
+
+            document.getElementById('edit-shift-id').value = s.id;
+            document.getElementById('edit-shift-date').value = s.date;
+            document.getElementById('edit-shift-status').value = s.status;
+            drvSel.value = s.driverId;
+            vehSel.value = s.vehicleId;
+            document.getElementById('edit-shift-start-km').value = s.startKm;
+            document.getElementById('edit-shift-end-km').value = s.endKm !== null ? s.endKm : '';
+            document.getElementById('edit-shift-card-taken').checked = Boolean(s.cardTaken);
+            document.getElementById('edit-shift-permits-taken').checked = Boolean(s.permitsTaken);
+            document.getElementById('edit-shift-card-returned').checked = Boolean(s.cardReturned);
+            document.getElementById('edit-shift-permits-returned').checked = Boolean(s.permitsReturned);
+            document.getElementById('edit-shift-note').value = s.note || '';
+
+            const modal = document.getElementById('edit-shift-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeEditShiftModal() {
+            const modal = document.getElementById('edit-shift-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        document.getElementById('edit-shift-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const id = document.getElementById('edit-shift-id').value;
+            const s = state.shifts.find(item => item.id === id);
+            if (!s) return;
+
+            const startKm = Number(document.getElementById('edit-shift-start-km').value);
+            const endRaw = document.getElementById('edit-shift-end-km').value;
+            const chosenStatus = document.getElementById('edit-shift-status').value;
+
+            let endKm = null;
+            let distance = 0;
+            let status = chosenStatus;
+
+            if (endRaw !== '') {
+                endKm = Number(endRaw);
+                if (endKm < startKm) {
+                    showToast('A záró km nem lehet kisebb az induló km-nél!', 'error');
+                    return;
+                }
+                distance = endKm - startKm;
+                status = 'closed';
+            } else if (chosenStatus === 'closed') {
+                showToast('Lezárt állapothoz adja meg a záró km-órát!', 'error');
+                return;
+            }
+
+            s.date = document.getElementById('edit-shift-date').value;
+            s.driverId = document.getElementById('edit-shift-driver').value;
+            s.vehicleId = document.getElementById('edit-shift-vehicle').value;
+            s.startKm = startKm;
+            s.endKm = endKm;
+            s.distance = distance;
+            s.status = status;
+            s.cardTaken = document.getElementById('edit-shift-card-taken').checked;
+            s.permitsTaken = document.getElementById('edit-shift-permits-taken').checked;
+            s.cardReturned = document.getElementById('edit-shift-card-returned').checked;
+            s.permitsReturned = document.getElementById('edit-shift-permits-returned').checked;
+            s.note = document.getElementById('edit-shift-note').value.trim();
+
+            const veh = state.vehicles.find(v => v.id === s.vehicleId);
+            const maxKm = endKm !== null ? Math.max(startKm, endKm) : startKm;
+            if (veh && maxKm > (Number(veh.odometer) || 0)) {
+                veh.odometer = maxKm;
+            }
+
+            persistData();
+            closeEditShiftModal();
+            renderAdminAll();
+            showToast('Menetnapló bejegyzés frissítve!');
+        });
+
+        function deleteShiftAdmin(shiftId) {
+            openConfirm(
+                'Bejegyzés törlése',
+                'Biztosan törli ezt a menetnapló bejegyzést?',
+                () => {
+                    state.shifts = state.shifts.filter(s => s.id !== shiftId);
+                    persistData();
+                    renderAdminAll();
+                    showToast('Bejegyzés törölve.', 'info');
+                }
+            );
+        }
+
+        // =====================================================================
+        // TÖRZADATOK & PIN-KÓDOK KEZELÉSE
+        // =====================================================================
+        document.getElementById('admin-pin-change-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const newPin = document.getElementById('new-admin-pin-input').value.trim();
+            if (!/^[0-9]{4,8}$/.test(newPin)) {
+                showToast('A főnöki PIN 4-8 számjegyből álljon!', 'error');
+                return;
+            }
+            state.adminPin = newPin;
+            persistData();
+            document.getElementById('new-admin-pin-input').value = '';
+            document.getElementById('current-admin-pin-display').textContent = state.adminPin;
+            showToast('Új főnöki PIN-kód elmentve!');
+        });
+
+        function generateRandomPinToInput(inputId) {
+            document.getElementById(inputId).value = generateRandom4DigitPin();
+        }
+
+        function copyDriverPin(pin, name) {
+            try {
+                const inp = document.createElement('input');
+                inp.value = pin;
+                document.body.appendChild(inp);
+                inp.select();
+                document.execCommand('copy');
+                document.body.removeChild(inp);
+                showToast(`${name} PIN-kódja (${pin}) másolva!`);
+            } catch (_) {
+                showToast(`${name} PIN-kódja: ${pin}`, 'info');
+            }
+        }
+
+        function regenerateDriverPin(driverId) {
+            const drv = state.drivers.find(d => d.id === driverId);
+            if (!drv) return;
+            drv.pin = generateRandom4DigitPin();
+            persistData();
+            renderMasterData();
+            showToast(`Új PIN (${drv.pin}) kiadva: ${drv.name}`);
+        }
+
+        document.getElementById('master-driver-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const id = document.getElementById('master-driver-id').value;
+            const name = document.getElementById('master-driver-name').value.trim();
+            const phone = document.getElementById('master-driver-phone').value.trim();
+            const pin = document.getElementById('master-driver-pin').value.trim();
+            const license = document.getElementById('master-driver-license').value.trim();
+            const gkiExpiry = document.getElementById('master-driver-gki').value;
+
+            if (!/^[0-9]{4}$/.test(pin)) {
+                showToast('A sofőr PIN-kódja pontosan 4 számjegy legyen!', 'error');
+                return;
+            }
+
+            if (id) {
+                const idx = state.drivers.findIndex(d => d.id === id);
+                if (idx !== -1) {
+                    state.drivers[idx] = { id, name, phone, pin, license, gkiExpiry };
+                    showToast('Sofőr és PIN-kód frissítve!');
+                }
+            } else {
+                state.drivers.push({
+                    id: generateId('drv'),
+                    name,
+                    phone,
+                    pin,
+                    license,
+                    gkiExpiry
+                });
+                showToast('Új sofőr és PIN-kód rögzítve!');
+            }
+
+            persistData();
+            resetMasterDriverForm();
+            renderAll();
+        });
+
+        function editMasterDriver(driverId) {
+            const drv = state.drivers.find(d => d.id === driverId);
+            if (!drv) return;
+            document.getElementById('master-driver-id').value = drv.id;
+            document.getElementById('master-driver-name').value = drv.name;
+            document.getElementById('master-driver-phone').value = drv.phone;
+            document.getElementById('master-driver-pin').value = drv.pin;
+            document.getElementById('master-driver-license').value = drv.license || '';
+            document.getElementById('master-driver-gki').value = drv.gkiExpiry || '';
+            document.getElementById('master-driver-form-title').textContent = `Sofőr szerkesztése: ${drv.name}`;
+            document.getElementById('master-driver-cancel-btn').classList.remove('hidden');
+        }
+
+        function resetMasterDriverForm() {
+            document.getElementById('master-driver-form').reset();
+            document.getElementById('master-driver-id').value = '';
+            document.getElementById('master-driver-form-title').textContent = 'Új sofőr és PIN-kód kiadása';
+            document.getElementById('master-driver-cancel-btn').classList.add('hidden');
+        }
+
+        function deleteMasterDriver(driverId) {
+            openConfirm(
+                'Sofőr törlése',
+                'Biztosan törli ezt a sofőrt?',
+                () => {
+                    state.drivers = state.drivers.filter(d => d.id !== driverId);
+                    if (state.session.driverId === driverId) {
+                        state.session.driverAuthenticated = false;
+                        state.session.driverId = null;
+                    }
+                    persistData();
+                    renderAll();
+                    showToast('Sofőr törölve.', 'info');
+                }
+            );
+        }
+
+        document.getElementById('master-vehicle-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const id = document.getElementById('master-vehicle-id').value;
+            const plate = document.getElementById('master-vehicle-plate').value.trim().toUpperCase();
+            const type = document.getElementById('master-vehicle-type').value;
+            const model = document.getElementById('master-vehicle-model').value.trim();
+            const odometer = Number(document.getElementById('master-vehicle-odometer').value) || 0;
+            const fuelCard = document.getElementById('master-vehicle-card').value.trim();
+            const permits = document.getElementById('master-vehicle-permits').value.trim();
+            const motExpiry = document.getElementById('master-vehicle-mot').value;
+            const permitExpiry = document.getElementById('master-vehicle-permit-exp').value;
+
+            const obj = { id: id || generateId('veh'), plate, type, model, odometer, fuelCard, permits, motExpiry, permitExpiry };
+
+            if (id) {
+                const idx = state.vehicles.findIndex(v => v.id === id);
+                if (idx !== -1) state.vehicles[idx] = obj;
+                showToast('Jármű adatai frissítve!');
+            } else {
+                state.vehicles.push(obj);
+                showToast('Új jármű rögzítve!');
+            }
+
+            persistData();
+            resetMasterVehicleForm();
+            renderAll();
+        });
+
+        function editMasterVehicle(vehicleId) {
+            const v = state.vehicles.find(item => item.id === vehicleId);
+            if (!v) return;
+            document.getElementById('master-vehicle-id').value = v.id;
+            document.getElementById('master-vehicle-plate').value = v.plate;
+            document.getElementById('master-vehicle-type').value = v.type;
+            document.getElementById('master-vehicle-model').value = v.model;
+            document.getElementById('master-vehicle-odometer').value = v.odometer;
+            document.getElementById('master-vehicle-card').value = v.fuelCard || '';
+            document.getElementById('master-vehicle-permits').value = v.permits || '';
+            document.getElementById('master-vehicle-mot').value = v.motExpiry || '';
+            document.getElementById('master-vehicle-permit-exp').value = v.permitExpiry || '';
+            document.getElementById('master-vehicle-form-title').textContent = `Jármű szerkesztése: ${v.plate}`;
+            document.getElementById('master-vehicle-cancel-btn').classList.remove('hidden');
+        }
+
+        function resetMasterVehicleForm() {
+            document.getElementById('master-vehicle-form').reset();
+            document.getElementById('master-vehicle-id').value = '';
+            document.getElementById('master-vehicle-form-title').textContent = 'Új jármű, kártya és engedély';
+            document.getElementById('master-vehicle-cancel-btn').classList.add('hidden');
+        }
+
+        function deleteMasterVehicle(vehicleId) {
+            openConfirm(
+                'Jármű törlése',
+                'Biztosan törli ezt a járművet a flottából?',
+                () => {
+                    state.vehicles = state.vehicles.filter(v => v.id !== vehicleId);
+                    persistData();
+                    renderAll();
+                    showToast('Jármű törölve.', 'info');
+                }
+            );
+        }
+
+        function renderMasterData() {
+            document.getElementById('current-admin-pin-display').textContent = state.adminPin;
+            document.getElementById('master-drivers-count').textContent = `${state.drivers.length} fő`;
+            document.getElementById('master-vehicles-count').textContent = `${state.vehicles.length} jármű`;
+
+            document.getElementById('master-drivers-list').innerHTML = state.drivers.map(d => {
+                const gki = checkExpiry(d.gkiExpiry);
+                return `
+                    <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/60 space-y-2.5">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <h4 class="font-bold text-slate-900">${d.name}</h4>
+                                <p class="text-xs text-slate-500">${d.phone} • Jogsi: ${d.license || '-'}</p>
+                            </div>
+                            <div class="flex items-center gap-1">
+                                <button type="button" onclick="editMasterDriver('${d.id}')" class="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50" title="Szerkesztés">
+                                    <i data-lucide="pencil" class="w-4 h-4"></i>
+                                </button>
+                                <button type="button" onclick="deleteMasterDriver('${d.id}')" class="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50" title="Törlés">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-between bg-white border border-slate-200 rounded-xl px-3 py-2">
+                            <div>
+                                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">PIN-kód</span>
+                                <span class="font-mono-num text-sm font-extrabold text-blue-700 tracking-widest">${d.pin}</span>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" onclick="copyDriverPin('${d.pin}', '${d.name.replace(/'/g, '')}')" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">Másol</button>
+                                <button type="button" onclick="regenerateDriverPin('${d.id}')" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 transition">Új PIN</button>
+                            </div>
+                        </div>
+                        <p class="text-[11px] ${gki.level === 'expired' ? 'text-rose-600 font-bold' : gki.level === 'soon' ? 'text-amber-700 font-bold' : 'text-slate-500'}">GKI lejárat: ${gki.text}</p>
+                    </div>
+                `;
+            }).join('');
+
+            document.getElementById('master-vehicles-list').innerHTML = state.vehicles.map(v => {
+                const mot = checkExpiry(v.motExpiry);
+                const perm = checkExpiry(v.permitExpiry);
+                return `
+                    <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/60 space-y-2.5">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <span class="font-mono-num text-xs font-extrabold px-2.5 py-0.5 rounded-lg bg-slate-900 text-amber-400">${v.plate}</span>
+                                <h4 class="font-bold text-slate-900 mt-1.5">${v.model}</h4>
+                                <p class="text-xs text-slate-500">${v.type} • Óra: <span class="font-mono-num font-bold text-slate-800">${formatKm(v.odometer)}</span></p>
+                            </div>
+                            <div class="flex items-center gap-1">
+                                <button type="button" onclick="editMasterVehicle('${v.id}')" class="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50" title="Szerkesztés">
+                                    <i data-lucide="pencil" class="w-4 h-4"></i>
+                                </button>
+                                <button type="button" onclick="deleteMasterVehicle('${v.id}')" class="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50" title="Törlés">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="bg-white border border-slate-200 rounded-xl p-2.5 text-xs space-y-1">
+                            <div><span class="font-bold text-slate-500">Kártya:</span> <span class="font-semibold text-slate-800">${v.fuelCard || '-'}</span></div>
+                            <div><span class="font-bold text-slate-500">Engedélyek:</span> <span class="text-slate-700">${v.permits || '-'}</span></div>
+                        </div>
+                        <div class="flex flex-wrap gap-2 text-[11px]">
+                            <span class="px-2 py-0.5 rounded-md ${mot.level === 'expired' ? 'bg-rose-100 text-rose-700 font-bold' : mot.level === 'soon' ? 'bg-amber-100 text-amber-800 font-bold' : 'bg-slate-100 text-slate-600'}">Műszaki: ${mot.text}</span>
+                            <span class="px-2 py-0.5 rounded-md ${perm.level === 'expired' ? 'bg-rose-100 text-rose-700 font-bold' : perm.level === 'soon' ? 'bg-amber-100 text-amber-800 font-bold' : 'bg-slate-100 text-slate-600'}">Engedély: ${perm.text}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // =====================================================================
+        // MAGYAR EXCEL-KOMPATIBILIS CSV EXPORT (UTF-8 BOM + PONTOSVESSZŐ)
+        // =====================================================================
+        function exportCSV() {
+            const rowsData = getFilteredAdminShifts();
+            if (rowsData.length === 0) {
+                showToast('Nincs exportálható adat a jelenlegi szűréssel!', 'error');
+                return;
+            }
+
+            const headers = [
+                'Dátum',
+                'Állapot',
+                'Sofőr neve',
+                'Rendszám',
+                'Jármű típusa',
+                'Tankolókártya',
+                'Engedélyek',
+                'Kártya átvéve',
+                'Engedélyek átvéve',
+                'Kártya leadva',
+                'Engedélyek leadva',
+                'Induló km',
+                'Záró km',
+                'Napi km',
+                'Megjegyzés'
+            ];
+
+            const lines = rowsData.map(s => {
+                const drv = state.drivers.find(d => d.id === s.driverId);
+                const veh = state.vehicles.find(v => v.id === s.vehicleId);
+                const kmVal = s.status === 'closed' ? Number(s.distance || 0) : 0;
+                return [
+                    s.date,
+                    s.status === 'closed' ? 'Lezárva' : 'Folyamatban',
+                    drv ? drv.name : 'Ismeretlen',
+                    veh ? veh.plate : '',
+                    veh ? `${veh.type} - ${veh.model}` : '',
+                    s.fuelCard || '',
+                    s.permits || '',
+                    s.cardTaken ? 'Igen' : 'Nem',
+                    s.permitsTaken ? 'Igen' : 'Nem',
+                    s.cardReturned ? 'Igen' : 'Nem',
+                    s.permitsReturned ? 'Igen' : 'Nem',
+                    s.startKm,
+                    s.endKm !== null ? s.endKm : '',
+                    kmVal,
+                    (s.note || '').replace(/;/g, ',')
+                ];
+            });
+
+            const totalKm = rowsData.reduce((acc, s) => acc + (s.status === 'closed' ? Number(s.distance || 0) : 0), 0);
+            lines.push(['', '', '', '', '', '', '', '', '', '', '', '', 'ÖSSZESEN (km):', totalKm, '']);
+
+            const csvString = '\uFEFF' + [
+                headers.join(';'),
+                ...lines.map(r => r.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(';'))
+            ].join('\r\n');
+
+            try {
+                const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `FlottaMaster_Menetnaplo_${getTodayStr()}.csv`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                showToast('CSV fájl sikeresen elkészült!');
+            } catch (err) {
+                console.error('CSV export hiba:', err);
+                showToast('Hiba történt a CSV exportálás során.', 'error');
+            }
+        }
+
+        // =====================================================================
+        // TELJES ÚJRARAJZOLÁS ÉS INDÍTÁS
+        // =====================================================================
+        function renderAll() {
+            populateWizardDriverSelect();
+            updateRoleVisibility();
+            if (!document.getElementById('admin-dashboard').classList.contains('hidden')) {
+                renderAdminAll();
+            }
+            if (window.lucide && typeof window.lucide.createIcons === 'function') {
+                window.lucide.createIcons();
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const today = getTodayStr();
+            document.getElementById('filter-day').value = today;
+            document.getElementById('filter-month').value = today.slice(0, 7);
+
+            loadAllData();
+            document.getElementById('wizard-remember-device').checked = state.session.rememberDriver;
+            document.getElementById('admin-remember-device').checked = state.session.rememberAdmin;
+            renderAll();
+        });
+    </script>
+</body>
+</html>
