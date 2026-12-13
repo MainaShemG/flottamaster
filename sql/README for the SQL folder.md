@@ -128,3 +128,8 @@ If you add a new error code in SQL, also add it to **both** the `hu` and `en` li
 
 - Free projects pause after about 7 days of low activity. Resume from the Supabase dashboard.
 - The free plan has no automatic backups. Export the logbook as CSV regularly, or upgrade to Pro.
+
+## SUPABASE SETTINGS
+URL Configuration: Site URL and Redirect URL = https://mainashemg.github.io/flottamaster/
+Sign In / Providers: Allow new users to sign up = on, Confirm email = on
+Emails → SMTP: Brevo, smtp-relay.brevo.com, port 587, sender mainashem5@gmail.com. The key is stored only in Supabase.
