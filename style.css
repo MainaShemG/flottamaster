@@ -1,0 +1,37 @@
+/* FlottaMaster Pro – styles (Tailwind is loaded from the CDN in index.html; this file adds our own classes) */
+
+body { background:#f1f5f9; color:#0f172a; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+
+.card { background:#fff; border:1px solid #e2e8f0; border-radius:1rem; padding:1.25rem; box-shadow:0 1px 2px rgba(0,0,0,.04); }
+.inp { width:100%; border:1px solid #cbd5e1; border-radius:.6rem; padding:.6rem .75rem; background:#fff; }
+.inp:focus { outline:2px solid #2563eb; border-color:#2563eb; }
+
+.btn { border-radius:.6rem; padding:.6rem 1rem; font-weight:600; }
+.btn-p { background:#2563eb; color:#fff; } .btn-p:hover { background:#1d4ed8; }
+.btn-g { background:#e2e8f0; color:#0f172a; } .btn-g:hover { background:#cbd5e1; }
+.btn-r { background:#dc2626; color:#fff; } .btn-r:hover { background:#b91c1c; }
+.btn:disabled { opacity:.5; cursor:not-allowed; }
+.link { color:#2563eb; text-decoration:underline; font-size:.875rem; }
+
+.lbl { display:block; font-size:.85rem; font-weight:600; color:#334155; margin-bottom:.25rem; }
+.tab-on { background:#2563eb; color:#fff; }
+.mono { font-family: ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; }
+table td, table th { padding:.5rem .6rem; text-align:left; border-bottom:1px solid #e2e8f0; font-size:.875rem; vertical-align:top; }
+
+/* Step pills in the driver wizard (same idea as the client prototype) */
+.pill { border:1px solid; border-radius:.75rem; padding:.45rem .3rem; font-size:.75rem; font-weight:700; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pill-active { background:#2563eb; color:#fff; border-color:#2563eb; }
+.pill-done { background:#ecfdf5; color:#047857; border-color:#a7f3d0; cursor:pointer; }
+.pill-pending { background:#f8fafc; color:#64748b; border-color:#e2e8f0; cursor:default; }
+
+/* Printing the logbook */
+.print-only { display:none; }
+@media print {
+  .no-print { display:none !important; }
+  .print-only { display:block !important; }
+  body { background:#fff !important; color:#000 !important; }
+  .card { box-shadow:none !important; border:1px solid #cbd5e1 !important; padding:.5rem !important; }
+  #app { max-width:none !important; padding:0 !important; }
+  table td, table th { font-size:10pt; padding:.25rem .35rem; }
+  @page { size: A4 landscape; margin: 12mm; }
+}
