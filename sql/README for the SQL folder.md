@@ -17,6 +17,7 @@ Run the files **in this order**. Each one depends on the ones before it.
 | 2 | `02_editlogbook.sql` | Adds logbook editing and deleting by managers, with a required reason, and the change log (`shift_changes` table). |
 | 3 | `03_admin_permissions.sql` | Lets logged-in managers read and change their own company's data. Without it, the manager dashboard shows "permission denied". |
 | 4 | `04_log_changes_only.sql` | Makes sure only manager edits/deletes are written to the change log, not normal driver start/close actions. |
+| 5 | 05_company_signup.sql | Lets each manager account own only one company (used by sign-up). |
 
 Important:
 - Run each file **only once** on a project. File 01 will fail if the tables already exist.
