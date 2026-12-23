@@ -18,6 +18,7 @@ Run the files **in this order**. Each one depends on the ones before it.
 | 3 | `03_admin_permissions.sql` | Lets logged-in managers read and change their own company's data. Without it, the manager dashboard shows "permission denied". |
 | 4 | `04_log_changes_only.sql` | Makes sure only manager edits/deletes are written to the change log, not normal driver start/close actions. |
 | 5 | 05_company_signup.sql | Lets each manager account own only one company (used by sign-up). |
+| 6 | 06_photos.sql | Odometer photos as evidence: private storage bucket, one-time upload tickets, photo required at shift start and close. |
 
 Important:
 - Run each file **only once** on a project. File 01 will fail if the tables already exist.
