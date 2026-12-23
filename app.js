@@ -1,5 +1,5 @@
 // FlottaMaster Pro – app logic
-// Sections: CONFIG · TEXT HELPERS · GENERAL HELPERS · NAVIGATION · KM WIDGET · DRIVER WIZARD
+// Sections: CONFIG · TEXT HELPERS · GENERAL HELPERS · NAVIGATION · KM WIDGET + PHOTOS · DRIVER WIZARD
 //           · MANAGER ACCOUNT (login, sign-up, passwords) · MANAGER DASHBOARD · START
 
 (() => {
@@ -9,6 +9,8 @@
   const SUPABASE_KEY = 'sb_publishable_QdxHpi8K_LHcWWop7w6EBA_nN8CQwUU';
   // Where email links (confirm / reset password) send the user back to: this same page
   const SITE_URL = window.location.origin + window.location.pathname;
+  // Private storage bucket for odometer photos (created by sql/06_photos.sql)
+  const PHOTO_BUCKET = 'odometer-photos';
 
   // Read the address-bar hash BEFORE Supabase processes and clears it (email links put info there)
   const initialHash = window.location.hash || '';
@@ -54,6 +56,7 @@
     if (code === 'over_email_send_rate_limit' || /rate limit/i.test(m)) return t('E_RATE_LIMIT');
     if (code === 'user_already_exists' || /already registered/i.test(m)) return t('E_USER_EXISTS');
     if (code === 'weak_password' || /Password should be/i.test(m)) return t('E_PASSWORD_TOO_SHORT');
+    if (/row-level security|new row violates/i.test(m)) return t('E_INVALID_PHOTO');
     if (/not authorized/i.test(m)) return t('E_EMAIL_NOT_AUTHORIZED');
     if (/Invalid login credentials/i.test(m)) return t('E_INVALID_LOGIN');
     if (/Failed to fetch|NetworkError/i.test(m)) return t('E_NETWORK');
@@ -129,9 +132,28 @@
     });
     w.input.addEventListener('input', updateCalc);
   });
-  // The photo is only used to read the number; it is not stored anywhere.
+
+  // Shrinks a photo to max 1280 px and JPEG quality 0.7 (about 100–300 KB) before upload
+  function compressImage(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const s = Math.min(1, 1280 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        c.toBlob(b => b ? resolve(b) : reject(new Error('INVALID_PHOTO')), 'image/jpeg', 0.7);
+      };
+      img.onerror = () => reject(new Error('INVALID_PHOTO'));
+      img.src = src;
+    });
+  }
+
+  // Shows the photo, keeps it for upload (evidence) and tries to read the km number from it
   async function runOcr(src, w) {
     w.img.src = src; show(w.img, true);
+    wiz.photoSrc = src; wiz.photoBlob = null;
+    compressImage(src).then(b => { if (wiz.photoSrc === src) wiz.photoBlob = b; }).catch(() => {});
+    setErr('err-4', '');
     w.status.textContent = t('ocr_running');
     if (!window.Tesseract) { w.status.textContent = t('ocr_none'); return; }
     try {
@@ -148,8 +170,9 @@
   let driverToken = localStorage.getItem('fm_token') || '';
   let driverList = [];
   let dState = null;
-  const wiz = { step: 1, mode: 'start', driverId: '', vehicleId: '', km: null };
+  const wiz = { step: 1, mode: 'start', driverId: '', vehicleId: '', km: null, photoSrc: null, photoBlob: null };
   const km = () => kmWidgets.main;
+  const resetPhoto = () => { wiz.photoSrc = null; wiz.photoBlob = null; };
 
   function initDriver() {
     if (driverToken) { show('d-code', false); show('d-wiz', true); loadDriverState(3); return; }
@@ -163,7 +186,7 @@
     if (!data || !data.length) { setErr('err-code', t('E_UNKNOWN_CODE')); show('d-code', true); show('d-wiz', false); return; }
     driverList = data; setErr('err-code', '');
     show('d-code', false); show('d-wiz', true);
-    Object.assign(wiz, { mode: 'start', driverId: '', vehicleId: '', km: null });
+    Object.assign(wiz, { mode: 'start', driverId: '', vehicleId: '', km: null }); resetPhoto();
     goStep(1);
   }
   $('btn-code').addEventListener('click', e => busy(e.target, async () => {
@@ -232,7 +255,7 @@
   $('in-pin').addEventListener('keydown', e => { if (e.key === 'Enter') $('btn-s2').click(); });
 
   $('btn-logout').addEventListener('click', async () => {
-    stopCams(); const tok = driverToken; driverToken = ''; localStorage.removeItem('fm_token'); dState = null;
+    stopCams(); const tok = driverToken; driverToken = ''; localStorage.removeItem('fm_token'); dState = null; resetPhoto();
     if (tok) await sb.rpc('driver_logout', { p_token: tok });
     initDriver();
   });
@@ -247,7 +270,7 @@
     wiz.driverId = data.driver.id;
     wiz.mode = data.open_shift ? 'close' : 'start';
     wiz.vehicleId = data.open_shift ? data.open_shift.vehicle_id : '';
-    wiz.km = null;
+    wiz.km = null; resetPhoto();
     show('d-code', false); show('d-wiz', true); show('d-hist', true);
     renderDriverHistory();
     if (gotoStep) goStep(gotoStep);
@@ -284,19 +307,21 @@
     $('veh-info').innerHTML = `${t('fuel_card')}: <b>${esc(v.fuel_card || '–')}</b> · ${t('permits')}: <b>${esc(v.permits || '–')}</b><br>${t('suggested_km', { v: fmtKm(v.suggested_km) })}`;
     show('veh-info', true);
   }
-  $('in-vehicle').addEventListener('change', () => { if ($('in-vehicle').value !== wiz.vehicleId) wiz.km = null; renderVehInfo(); });
+  $('in-vehicle').addEventListener('change', () => { if ($('in-vehicle').value !== wiz.vehicleId) { wiz.km = null; resetPhoto(); } renderVehInfo(); });
   $('btn-s3').addEventListener('click', () => {
     if (wiz.mode === 'start') {
       const id = $('in-vehicle').value; if (!id) return setErr('err-3', t('err_choose_vehicle'));
-      if (id !== wiz.vehicleId) wiz.km = null;
+      if (id !== wiz.vehicleId) { wiz.km = null; resetPhoto(); }
       wiz.vehicleId = id;
     }
     goStep(4);
   });
 
-  // step 4
+  // step 4 (photo required)
   function prepStep4() {
-    const w = km(); w.status.textContent = ''; show(w.img, false); w.img.removeAttribute('src');
+    const w = km(); w.status.textContent = '';
+    if (wiz.photoSrc) { w.img.src = wiz.photoSrc; show(w.img, true); }
+    else { show(w.img, false); w.img.removeAttribute('src'); }
     if (wiz.mode === 'close') {
       w.input.min = dState.open_shift.start_km;
       w.input.value = wiz.km !== null ? wiz.km : '';
@@ -327,6 +352,7 @@
     }
   }
   $('btn-s4').addEventListener('click', () => {
+    if (!wiz.photoSrc) return setErr('err-4', t('photo_required'));
     const raw = km().input.value, n = Number(raw);
     if (raw === '' || !Number.isInteger(n) || n < 0) return setErr('err-4', t('err_km'));
     if (wiz.mode === 'close' && n < dState.open_shift.start_km) return setErr('err-4', t('E_END_KM_LOWER_THAN_START'));
@@ -350,14 +376,29 @@
       ? cell(t('sum_driver'), esc(dState.driver.name)) + cell(t('sum_end_km'), `${esc(os.plate || '–')} • ${fmtKm(wiz.km)}`, 'mono') + cell(t('sum_dist'), '+' + fmtKm(wiz.km - os.start_km) + ' km', 'mono text-emerald-700')
       : cell(t('sum_driver'), esc(dState.driver.name)) + cell(t('sum_vehicle'), v ? `${esc(v.plate)} (${esc(v.model)})` : '–', 'mono') + cell(t('sum_start_km'), fmtKm(wiz.km), 'mono text-blue-700');
   }
+
+  // Uploads the odometer photo with a one-time ticket; returns the file path or throws
+  async function uploadPhoto() {
+    if (!wiz.photoSrc) throw new Error('PHOTO_REQUIRED');
+    const blob = wiz.photoBlob || await compressImage(wiz.photoSrc);
+    const tk = await sb.rpc('driver_photo_ticket', { p_token: driverToken });
+    if (tk.error) throw tk.error;
+    const up = await sb.storage.from(PHOTO_BUCKET).upload(tk.data, blob, { contentType: 'image/jpeg', upsert: false });
+    if (up.error) throw up.error;
+    return tk.data;
+  }
+
   $('btn-s5').addEventListener('click', e => busy(e.target, async () => {
     if (!$('chk-card').checked || !$('chk-permits').checked) return setErr('err-5', t('err_checks'));
+    setErr('err-5', ''); toast(t('photo_uploading'));
+    let path;
+    try { path = await uploadPhoto(); } catch (err) { return setErr('err-5', errText(err)); }
     if (wiz.mode === 'start') {
-      const { error } = await sb.rpc('driver_start_shift', { p_token: driverToken, p_vehicle_id: wiz.vehicleId, p_start_km: wiz.km, p_note: $('in-note').value });
+      const { error } = await sb.rpc('driver_start_shift_v2', { p_token: driverToken, p_vehicle_id: wiz.vehicleId, p_start_km: wiz.km, p_photo_path: path, p_note: $('in-note').value });
       if (error) return setErr('err-5', errText(error));
       toast(t('shift_started'));
     } else {
-      const { data, error } = await sb.rpc('driver_close_shift', { p_token: driverToken, p_end_km: wiz.km, p_note: $('in-note').value });
+      const { data, error } = await sb.rpc('driver_close_shift_v2', { p_token: driverToken, p_end_km: wiz.km, p_photo_path: path, p_note: $('in-note').value });
       if (error) return setErr('err-5', errText(error));
       toast(t('shift_closed', { v: fmtKm(data.distance) }));
     }
@@ -537,6 +578,7 @@
       <td>${s.status === 'open' ? `<span class="text-amber-600 font-semibold">${t('open')}</span>` : t('closed')}${s.edited_at ? ` <span class="text-xs text-purple-700">✎ ${t('edited')}</span>` : ''}</td>
       <td>${esc(s.note || '')}</td>
       <td class="whitespace-nowrap no-print">
+        ${(s.start_photo || s.end_photo) ? `<button type="button" class="text-emerald-700 underline mr-2" data-photos="${s.id}">📷 ${t('photos')}</button>` : ''}
         <button type="button" class="text-blue-600 underline mr-2" data-edit-shift="${s.id}">${t('edit')}</button>
         ${s.edited_at ? `<button type="button" class="text-purple-700 underline mr-2" data-hist-shift="${s.id}">${t('history')}</button>` : ''}
         <button type="button" class="text-red-600 underline" data-del-shift="${s.id}">${t('delete')}</button></td></tr>`).join('')
@@ -594,6 +636,19 @@
       <td class="text-xs">${entry}</td><td class="text-xs">${diffList(c)}</td><td>${esc(c.reason || '–')}</td></tr>`;
   }
 
+  // Shows the start and end odometer photos of a shift (temporary private links, valid 1 hour)
+  async function showShiftPhotos(s) {
+    const items = [['start_photo', s.start_photo, s.start_km], ['end_photo', s.end_photo, s.end_km]];
+    const parts = await Promise.all(items.map(async ([label, path, kmVal]) => {
+      const head = `<b>${t(label)}</b> – ${fmtKm(kmVal)} km`;
+      if (!path) return `<div>${head}: ${t('no_photo')}</div>`;
+      const { data, error } = await sb.storage.from(PHOTO_BUCKET).createSignedUrl(path, 3600);
+      if (error) return `<div>${head}: ${esc(errText(error))}</div>`;
+      return `<div>${head}<br><a href="${data.signedUrl}" target="_blank" rel="noopener"><img src="${data.signedUrl}" class="max-h-72 rounded-lg border mt-1" alt=""></a></div>`;
+    }));
+    modal(`${t('photos')} – ${esc(s.vehicles ? s.vehicles.plate : '')} • ${esc(s.date)}`, `<div class="space-y-4">${parts.join('')}</div>`, null, true);
+  }
+
   // ---- edit shift ----
   function openEditShift(s) {
     $('es-id').value = s.id; $('es-date').value = s.date;
@@ -627,7 +682,9 @@
   // ---- table actions ----
   $('a-main').addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.editShift) {
+    if (b.dataset.photos) {
+      await showShiftPhotos(shifts.find(x => x.id === b.dataset.photos));
+    } else if (b.dataset.editShift) {
       openEditShift(shifts.find(x => x.id === b.dataset.editShift));
     } else if (b.dataset.histShift) {
       const list = changes.filter(c => c.shift_id === b.dataset.histShift);
@@ -696,9 +753,10 @@
   }));
 
   $('btn-csv').addEventListener('click', () => {
-    const head = [t('date'), t('driver'), t('plate'), t('start_km'), t('end_km'), t('distance'), t('card_taken_short'), t('card_returned_short'), t('permits_taken_short'), t('permits_returned_short'), t('status'), t('note'), t('edited')];
+    const head = [t('date'), t('driver'), t('plate'), t('start_km'), t('end_km'), t('distance'), t('card_taken_short'), t('card_returned_short'), t('permits_taken_short'), t('permits_returned_short'), t('status'), t('note'), t('edited'), t('photo_col')];
     const rows = shifts.map(s => [s.date, s.drivers ? s.drivers.name : '', s.vehicles ? s.vehicles.plate : '', s.start_km, s.end_km ?? '', s.status === 'closed' ? s.distance : '',
-      t(s.card_taken ? 'yes' : 'no'), t(s.card_returned ? 'yes' : 'no'), t(s.permits_taken ? 'yes' : 'no'), t(s.permits_returned ? 'yes' : 'no'), t(s.status), s.note || '', s.edited_at ? t('yes') : '']);
+      t(s.card_taken ? 'yes' : 'no'), t(s.card_returned ? 'yes' : 'no'), t(s.permits_taken ? 'yes' : 'no'), t(s.permits_returned ? 'yes' : 'no'), t(s.status), s.note || '', s.edited_at ? t('yes') : '',
+      (s.start_photo || s.end_photo) ? t('yes') : t('no')]);
     const csv = [head, ...rows].map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(';')).join('\r\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
